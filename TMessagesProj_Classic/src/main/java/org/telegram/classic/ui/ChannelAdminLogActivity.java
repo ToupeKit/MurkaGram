@@ -2558,7 +2558,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 roundVideoContainer.setTranslationY(-AndroidUtilities.roundMessageSize - 100);
                 fragmentView.invalidate();
                 if (messageObject != null && messageObject.isRoundVideo()) {
-                    if (checkTextureViewPosition || org.telegram.ui.Components.PipRoundVideoView.getInstance() != null) { // MurkaGram: dual UI, the core shows the shared round-video PiP
+                    if (checkTextureViewPosition || MediaController.getInstance().isPiPShown()) { // MurkaGram: 13.4.6, the core owns the round video window
                         MediaController.getInstance().setCurrentVideoVisible(false);
                     }
                 }

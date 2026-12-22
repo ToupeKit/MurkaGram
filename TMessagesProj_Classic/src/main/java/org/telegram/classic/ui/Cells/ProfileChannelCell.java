@@ -23,7 +23,6 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
-import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
@@ -40,42 +39,55 @@ import org.telegram.ui.Stories.StoriesController;
 import org.telegram.classic.ui.Stories.StoriesListPlaceProvider;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 
+// MurkaGram: карточка личного канала перенесена из 13.4.6 (заголовок «Канал» + подписчики, ниже — ячейка чата).
+// Все отступы — как в 13.4.6, но сдвинуты на 5dp: там текст соседних строк профиля стоит на 18dp, здесь — на 23dp.
 public class ProfileChannelCell extends FrameLayout {
+
+    private static final int ROW_PADDING = 23; // отступ текста соседних строк профиля
+    private static final int DIALOG_INSET = ROW_PADDING - 18;
 
     private final Theme.ResourcesProvider resourcesProvider;
 
+    private final TextView headerView;
     private final AnimatedTextView subscribersView;
 
     public final DialogCell dialogCell;
 
     public ProfileChannelCell(BaseFragment fragment) {
+        this(fragment, fragment.getResourceProvider());
+    }
+
+    public ProfileChannelCell(BaseFragment fragment, Theme.ResourcesProvider resourcesProvider) {
         super(fragment.getContext());
         final Context context = fragment.getContext();
-        this.resourcesProvider = fragment.getResourceProvider();
+        this.resourcesProvider = resourcesProvider;
 
-        subscribersView = new ClickableAnimatedTextView(context) {
-            @Override
-            protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-                super.onSizeChanged(w, h, oldw, oldh);
-                if (dialogCell != null && w > 0) {
-                    int old = dialogCell.namePaddingEnd;
-                    dialogCell.namePaddingEnd = w;
-                    if (old != w) {
-                        dialogCell.buildLayout();
-                        dialogCell.invalidate();
-                    }
-                }
-            }
-        };
+        LinearLayout headerLayout = new LinearLayout(context);
+        headerLayout.setOrientation(LinearLayout.HORIZONTAL);
+        addView(headerLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, ROW_PADDING, 11.6f, ROW_PADDING, 0));
+
+        headerView = new TextView(context);
+        headerView.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_HEADERS)); // MurkaGram
+        headerView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        headerView.setText(LocaleController.getString(R.string.ProfileChannel));
+        if (!LocaleController.isRTL) {
+            headerLayout.addView(headerView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
+        }
+
+        subscribersView = new ClickableAnimatedTextView(context);
         subscribersView.getDrawable().setHacks(true, true, true);
         subscribersView.setAnimationProperties(.3f, 0, 165, CubicBezierInterpolator.EASE_OUT_QUINT);
         subscribersView.setTypeface(AndroidUtilities.bold());
         subscribersView.setTextSize(dp(11));
-        subscribersView.setPadding(dp(5.33f), 0, dp(5.33f), 0);
-        subscribersView.setGravity(Gravity.LEFT);
-        subscribersView.setTag(null);
-        addView(subscribersView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 17, Gravity.LEFT | Gravity.TOP));
+        subscribersView.setPadding(dp(4.33f), 0, dp(4.33f), 0);
+        subscribersView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        headerLayout.addView(subscribersView, LayoutHelper.createLinear(0, 17, 1f, Gravity.LEFT | Gravity.TOP, 4, 1, 4, 0));
+        if (LocaleController.isRTL) { // MurkaGram: заголовок справа, как у соседних строк
+            headerLayout.addView(headerView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
+        }
 
         dialogCell = new DialogCell(null, context, false, true, UserConfig.selectedAccount, resourcesProvider);
         dialogCell.setBackgroundColor(0);
@@ -127,16 +139,13 @@ public class ProfileChannelCell extends FrameLayout {
                 fragment.getOrCreateStoryViewer().open(context, null, peerIds, 0, null, null, StoriesListPlaceProvider.of(ProfileChannelCell.this), false);
             }
         });
-        dialogCell.isForChannelSubscriberCell = true;
         dialogCell.avatarStart = 15;
         dialogCell.messagePaddingStart = 83;
-        // MurkaGram: MD3 — внутренние отступы карточки канала +2dp
-        final boolean murkaMD3 = org.telegram.classic.ui.Components.MurkaMD3.enabled();
-        if (murkaMD3) {
-            dialogCell.avatarStart = 17;
-            dialogCell.messagePaddingStart = 85;
-        }
-        addView(dialogCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, 0, murkaMD3 ? 6 : 4, 0, 0));
+        // MurkaGram: размеры ячейки чата 13.4.6
+        dialogCell.murkaAvatarSize = 52;
+        dialogCell.heightDefault = 70;
+        dialogCell.heightThreeLines = 76;
+        addView(dialogCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.BOTTOM, DIALOG_INSET, 0, DIALOG_INSET, 0));
 
         updateColors();
 
@@ -148,53 +157,6 @@ public class ProfileChannelCell extends FrameLayout {
                 Theme.multAlpha(Theme.getColor(Theme.key_listSelector, resourcesProvider), .8f)
         );
         loadingDrawable.setRadiiDp(8);
-
-        updatePosition();
-    }
-
-    @Override
-    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        super.onLayout(changed, left, top, right, bottom);
-        if (subscribersView.getLeft() == 0) {
-            subscribersView.layout(0, 0, 0, 0);
-        }
-    }
-
-    private void updatePosition() {
-        int nameTop = dp(dialogCell.useForceThreeLines || SharedConfig.useThreeLinesLayout ? 10 : 13);
-        if ((!(dialogCell.useForceThreeLines || SharedConfig.useThreeLinesLayout) || dialogCell.isForumCell()) && dialogCell.hasTags()) {
-            nameTop -= dp(dialogCell.isForumCell() ? 8 : 9);
-        }
-
-        if (dialogCell.nameLayout != null) {
-            FrameLayout.LayoutParams lp = (LayoutParams) subscribersView.getLayoutParams();
-            int oldMargin = lp.leftMargin;
-            int oldTop = lp.topMargin;
-            lp.topMargin = nameTop + ((LayoutParams) dialogCell.getLayoutParams()).topMargin;
-
-            int add = dialogCell.nameAdditionalsForChannelSubscriber;
-            if (add == 0) {
-                if (!LocaleController.isRTL && dialogCell.nameLayout.getLineLeft(0) <= 0 && AndroidUtilities.charSequenceContains(dialogCell.nameLayout.getText(), "\u2026")) {
-                    add = dp(-12);
-                } else {
-                    add = dp(4);
-                }
-            }
-
-            if (LocaleController.isRTL) {
-                lp.leftMargin = (int) (dialogCell.nameLeft + dialogCell.nameLayoutTranslateX - dialogCell.namePaddingEnd - add);
-            } else {
-                final int lineWidth = (int) (dialogCell.channelShouldUseLineWidth ? dialogCell.nameLayout.getLineRight(0) : dialogCell.nameWidth);
-                lp.leftMargin = (int) (dialogCell.nameLeft + dialogCell.nameLayoutTranslateX + lineWidth + add);
-            }
-
-            subscribersView.setVisibility(VISIBLE);
-            if (lp.leftMargin != oldMargin || lp.topMargin != oldTop) {
-                subscribersView.requestLayout();
-            } else if (lp.leftMargin == 0) {
-                subscribersView.postInvalidate();
-            }
-        }
     }
 
     private boolean loading;
@@ -203,7 +165,6 @@ public class ProfileChannelCell extends FrameLayout {
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        updatePosition();
         super.dispatchDraw(canvas);
 
         float loading = loadingAlpha.set(this.loading);
@@ -247,13 +208,12 @@ public class ProfileChannelCell extends FrameLayout {
     }
 
     private boolean set = false;
-
-    public void set(TLRPC.Chat channel, MessageObject messageObject) {
+    public void set(TLRPC.Chat channel, ArrayList<MessageObject> messageObjects) {
         final boolean animated = set;
-        final boolean subscribersShown = channel != null;
+        final boolean subscribersShown = channel == null || channel.participants_count > 0;
         subscribersView.cancelAnimation();
-        subscribersView.setPivotX(LocaleController.isRTL ? 1f : 0);
-        if (animated && (channel == null || subscribersView.getTag() == null || (int) subscribersView.getTag() != channel.participants_count)) {
+        subscribersView.setPivotX(LocaleController.isRTL ? subscribersView.getWidth() : 0);
+        if (animated) {
             subscribersView.animate().alpha(subscribersShown ? 1f : 0f).scaleX(subscribersShown ? 1f : .8f).scaleY(subscribersShown ? 1f : .8f).setDuration(420).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
         } else {
             subscribersView.setAlpha(subscribersShown ? 1f : 0f);
@@ -263,27 +223,21 @@ public class ProfileChannelCell extends FrameLayout {
 
         if (channel != null) {
             int[] result = new int[1];
+            boolean ignoreShort = AndroidUtilities.isAccessibilityScreenReaderEnabled();
+            String shortNumber = ignoreShort ? String.valueOf(result[0] = channel.participants_count) : LocaleController.formatShortNumber(channel.participants_count, result);
+            subscribersView.setText(LocaleController.formatPluralString("Subscribers", result[0]).replace(String.format("%d", result[0]), shortNumber), true);
 
-            subscribersView.setTag(channel.participants_count);
-            if (channel.participants_count > 0) {
-                boolean ignoreShort = AndroidUtilities.isAccessibilityScreenReaderEnabled();
-                String shortNumber = ignoreShort ? String.valueOf(result[0] = channel.participants_count) : LocaleController.formatShortNumber(channel.participants_count, result);
-                subscribersView.setText(LocaleController.formatPluralString("Subscribers", result[0]).replace(String.format("%d", result[0]), shortNumber), true);
-            } else {
-                subscribersView.setText(LocaleController.getString(R.string.PersonalChannel), true);
-            }
-
-            if (loading = (messageObject == null)) {
+            if (loading = (messageObjects == null || messageObjects.isEmpty())) {
                 dialogCell.setDialog(-channel.id, null, 0, false, animated);
             } else {
-                dialogCell.setDialog(-channel.id, messageObject, messageObject.messageOwner.date, false, animated);
+                final MessageObject lastMessage = messageObjects.get(messageObjects.size() - 1);
+                dialogCell.setDialog(-channel.id, lastMessage, messageObjects, lastMessage.messageOwner.date, false, animated);
             }
         }
 
         if (!animated) {
             loadingAlpha.set(loading, true);
         }
-        updatePosition();
         invalidate();
 
         set = true;
@@ -292,7 +246,7 @@ public class ProfileChannelCell extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(org.telegram.classic.ui.Components.MurkaMD3.enabled() ? 90f : 86f), MeasureSpec.EXACTLY)); // MurkaGram: MD3 — высота 90dp
+        super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(102), MeasureSpec.EXACTLY));
     }
 
 
@@ -300,7 +254,7 @@ public class ProfileChannelCell extends FrameLayout {
 
         public final int currentAccount;
         public boolean loading, loaded, error;
-        public MessageObject messageObject;
+        public ArrayList<MessageObject> messageObjects = new ArrayList<>();
 
         public ChannelMessageFetcher(int currentAccount) {
             this.currentAccount = currentAccount;
@@ -314,7 +268,7 @@ public class ProfileChannelCell extends FrameLayout {
             if (userInfo == null || (userInfo.flags2 & 64) == 0) {
                 searchId++;
                 loaded = true;
-                messageObject = null;
+                messageObjects.clear();
                 done(false);
                 return;
             }
@@ -325,7 +279,7 @@ public class ProfileChannelCell extends FrameLayout {
             if (loaded || loading) {
                 if (this.channel_id != channel_id || this.message_id != message_id) {
                     loaded = false;
-                    messageObject = null;
+                    messageObjects.clear();
                 } else {
                     return;
                 }
@@ -339,33 +293,33 @@ public class ProfileChannelCell extends FrameLayout {
             final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
             MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
             storage.getStorageQueue().postRunnable(() -> {
-                TLRPC.Message message = null;
+                ArrayList<TLRPC.Message> messages = new ArrayList<>();
                 ArrayList<TLRPC.User> users = new ArrayList<>();
                 ArrayList<TLRPC.Chat> chats = new ArrayList<>();
                 SQLiteCursor cursor = null;
                 try {
                     if (message_id <= 0) {
-                        cursor = storage.getDatabase().queryFinalized("SELECT data, mid FROM messages_v2 WHERE uid = ? ORDER BY mid DESC LIMIT 1", -channel_id);
+                        cursor = storage.getDatabase().queryFinalized("SELECT data, mid FROM messages_v2 WHERE uid = ? ORDER BY mid DESC LIMIT 10", -channel_id);
                     } else {
-                        cursor = storage.getDatabase().queryFinalized("SELECT data, mid FROM messages_v2 WHERE uid = ? AND mid = ? LIMIT 1", -channel_id, message_id);
+                        cursor = storage.getDatabase().queryFinalized("SELECT data, mid FROM messages_v2 WHERE uid = ? AND mid <= ? ORDER BY mid DESC LIMIT 10", -channel_id, message_id);
                     }
                     ArrayList<Long> usersToLoad = new ArrayList<>();
                     ArrayList<Long> chatsToLoad = new ArrayList<>();
-                    if (cursor.next()) {
+                    while (cursor.next()) {
                         NativeByteBuffer data = cursor.byteBufferValue(0);
                         if (data != null) {
-                            message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                            final TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                             message.readAttachPath(data, selfId);
                             data.reuse();
                             message.id = cursor.intValue(1);
                             message.dialog_id = -channel_id;
                             MessagesStorage.addUsersAndChatsFromMessage(message, usersToLoad, chatsToLoad, null);
+                            messages.add(message);
                         }
                     }
                     cursor.dispose();
 
-                    if (message != null) {
-
+                    if (!messages.isEmpty()) {
                         if (!usersToLoad.isEmpty()) {
                             storage.getUsersInternal(usersToLoad, users);
                         }
@@ -380,48 +334,74 @@ public class ProfileChannelCell extends FrameLayout {
                         cursor.dispose();
                     }
                 }
-                final TLRPC.Message finalMessage = message;
                 AndroidUtilities.runOnUIThread(() -> {
                     if (thisSearchId != searchId) return;
-                    MessageObject messageObject1 = null;
-                    if (finalMessage != null) {
-                        messageObject1 = new MessageObject(currentAccount, finalMessage, true, true);
+                    // MurkaGram: если нужного поста нет в базе, не показываем вместо него более старый, а загружаем
+                    boolean found = message_id <= 0;
+                    for (int i = 0; i < messages.size() && !found; ++i) {
+                        found = messages.get(i).id == message_id;
+                    }
+                    if (!messages.isEmpty() && found) {
+                        messageObjects.clear();
+                        Collections.sort(messages, Comparator.comparingInt(msg -> msg.id));
+                        final TLRPC.Message lastMessage = messages.get(messages.size() - 1);
+                        final long grouped_id = lastMessage.grouped_id;
+                        if (grouped_id != 0) {
+                            for (TLRPC.Message message : messages) {
+                                if (message.grouped_id == grouped_id) {
+                                    messageObjects.add(new MessageObject(currentAccount, message, false, true));
+                                }
+                            }
+                        } else {
+                            messageObjects.add(new MessageObject(currentAccount, lastMessage, false, true));
+                        }
+
+                        if (!messageObjects.isEmpty()) {
+                            done(false);
+                            return;
+                        }
                     }
 
-                    if (messageObject1 != null) {
-                        this.messageObject = messageObject1;
-                        done(false);
-                        return;
-                    }
-
-                    TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+                    final TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
                     req.channel = MessagesController.getInstance(currentAccount).getInputChannel(channel_id);
-                    req.id.add(message_id);
+                    for (int i = 10; i >= 0; --i) {
+                        final int id = message_id - i;
+                        if (id >= 0)
+                            req.id.add(id);
+                    }
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, err) -> AndroidUtilities.runOnUIThread(() -> {
                         if (response instanceof TLRPC.messages_Messages) {
-                            TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                            final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
                             MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                             MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                             storage.putUsersAndChats(res.users, res.chats, true, true);
-                            storage.putMessages(res, -channel_id, -1, 0, false, 0, 0);
+                            storage.putMessages(res, -channel_id, MessagesController.LOAD_AROUND_MESSAGE, 0, false, 0, 0);
 
                             if (thisSearchId != searchId) return;
 
-                            TLRPC.Message message1 = null;
-                            for (TLRPC.Message m : res.messages) {
-                                if (m.id == message_id) {
-                                    message1 = m;
-                                    break;
+                            // MurkaGram: удалённые посты приходят как messageEmpty — их не показываем
+                            final ArrayList<TLRPC.Message> loadedMessages = new ArrayList<>();
+                            for (TLRPC.Message message : res.messages) {
+                                if (!(message instanceof TLRPC.TL_messageEmpty)) {
+                                    loadedMessages.add(message);
                                 }
                             }
-                            if (message1 != null) {
-                                if (message1 instanceof TLRPC.TL_messageEmpty) {
-                                    this.messageObject = null;
+                            messageObjects.clear();
+                            if (!loadedMessages.isEmpty()) {
+                                Collections.sort(loadedMessages, Comparator.comparingInt(msg -> msg.id));
+                                final TLRPC.Message lastMessage = loadedMessages.get(loadedMessages.size() - 1);
+                                final long grouped_id = lastMessage.grouped_id;
+                                if (grouped_id != 0) {
+                                    for (TLRPC.Message message : loadedMessages) {
+                                        if (message.grouped_id == grouped_id) {
+                                            messageObjects.add(new MessageObject(currentAccount, message, false, true));
+                                        }
+                                    }
                                 } else {
-                                    this.messageObject = new MessageObject(currentAccount, message1, true, true);
+                                    messageObjects.add(new MessageObject(currentAccount, lastMessage, false, true));
                                 }
-                                done(false);
                             }
+                            done(false);
                         } else {
                             if (thisSearchId != searchId) return;
                             done(true);
@@ -458,9 +438,7 @@ public class ProfileChannelCell extends FrameLayout {
         final int headerColor = processColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader, resourcesProvider));
         subscribersView.setTextColor(headerColor);
         subscribersView.setBackground(Theme.createRoundRectDrawable(dp(9f), dp(9f), Theme.multAlpha(headerColor, .1f)));
-        // headerView.setTextColor(headerColor);
-//        titleView.setTextColor(Theme.getColor(Theme.key_chats_name, resourcesProvider));
-//        dateView.setTextColor(Theme.getColor(Theme.key_chats_date, resourcesProvider));
+        headerView.setTextColor(headerColor);
     }
 
 }

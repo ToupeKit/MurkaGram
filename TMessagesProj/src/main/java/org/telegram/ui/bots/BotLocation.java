@@ -207,7 +207,7 @@ public class BotLocation {
     }
 
     private Activity getActivity() {
-        Activity _activity = LaunchActivity.instance;
+        Activity _activity = org.telegram.messenger.UiEdition.activity();
         if (_activity == null)
             _activity = AndroidUtilities.findActivity(context);
         if (_activity == null)
@@ -383,7 +383,7 @@ public class BotLocation {
         }
 
         if (l == null && !lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            Context context = LaunchActivity.instance;
+            Context context = org.telegram.messenger.UiEdition.activity();
             if (context == null) context = ApplicationLoader.applicationContext;
             if (context != null) {
                 try {

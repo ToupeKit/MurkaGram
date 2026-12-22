@@ -156,9 +156,9 @@ public abstract class BaseCell extends ViewGroup implements SizeNotifierFrameLay
     private RenderNode renderNode;
     public void setCaching(boolean top, boolean caching) {
         if (top) {
-            this.cachingTop = SharedConfig.useNewBlur && caching;
+            this.cachingTop = caching; // MurkaGram: 13.4.6, useNewBlur is always on
         } else {
-            this.cachingBottom = SharedConfig.useNewBlur && caching;
+            this.cachingBottom = caching; // MurkaGram: 13.4.6, useNewBlur is always on
         }
     }
 
@@ -178,7 +178,7 @@ public abstract class BaseCell extends ViewGroup implements SizeNotifierFrameLay
 
     @Override
     public void draw(@NonNull Canvas canvas) {
-        final boolean cache = (cachingTop || cachingBottom || SharedConfig.useNewBlur) && allowCaching();
+        final boolean cache = allowCaching();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && cache != (renderNode != null)) {
             if (cache) {
                 renderNode = new RenderNode("basecell");

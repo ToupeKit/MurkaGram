@@ -1292,6 +1292,17 @@ public class SimpleTextView extends View implements Drawable.Callback {
         return getMeasuredWidth() - (rightDrawableOutside && rightDrawable != null ? rightDrawable.getIntrinsicWidth() + drawablePadding : 0) - (rightDrawableOutside && rightDrawable2 != null ? rightDrawable2.getIntrinsicWidth() + drawablePadding : 0) - (rightDrawableOutside && murkaBadgesDrawable != null ? murkaBadgesDrawable.getIntrinsicWidth() + drawablePadding : 0); // MurkaGram: + бейджики
     }
 
+    // MurkaGram: ширина для центрирования имени в шапке профиля. По центру (под аватаркой) стоит имя со статусом, как в exteraGram,
+    // а бейджики висят справа; если справа им не хватает места, имя сдвигается влево ровно на недостающее
+    public float getMurkaCenterWidth(float maxWidth) {
+        final float full = Math.min(getExactWidth(), maxWidth);
+        if (murkaBadgesDrawable == null) {
+            return full;
+        }
+        final float own = full - (int) (murkaBadgesDrawable.getIntrinsicWidth() * rightDrawableScale) - drawablePadding;
+        return Math.min(full, Math.max(own, 2 * full - maxWidth));
+    }
+
     public float getExactWidth() {
         return getPaint().measureText(getText().toString())
                 + getSideDrawablesSize()

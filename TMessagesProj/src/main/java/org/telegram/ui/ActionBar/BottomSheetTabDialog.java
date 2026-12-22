@@ -80,6 +80,7 @@ public class BottomSheetTabDialog extends Dialog {
         params.height = ViewGroup.LayoutParams.MATCH_PARENT;
         // same as the activity window: SHORT_EDGES keeps the window out of a cutout on a long edge (e.g. top in landscape), so it ends up below the status bar
         AndroidUtilities.applyEdgeToEdgeLayoutParams(params);
+        AndroidUtilities.murkaKeepMaxRefreshRate(params); // MurkaGram: this window asks for the top refresh rate itself
         window.setAttributes(params);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

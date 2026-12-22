@@ -9,7 +9,7 @@
 package org.telegram.classic.ui.Components;
 
 
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.animation.Animator;
@@ -62,7 +62,7 @@ import java.util.HashSet;
 public class SizeNotifierFrameLayout extends FrameLayout {
 
     public boolean DRAW_USING_RENDERNODE() {
-        return Build.VERSION.SDK_INT >= 31 && SharedConfig.useNewBlur;
+        return Build.VERSION.SDK_INT >= 31; // MurkaGram: 13.4.6, useNewBlur is always on
     }
 
     private Rect rect = new Rect();
@@ -184,6 +184,7 @@ public class SizeNotifierFrameLayout extends FrameLayout {
                 if (newDrawable instanceof MotionBackgroundDrawable) {
                     MotionBackgroundDrawable motionBackgroundDrawable = (MotionBackgroundDrawable) newDrawable;
                     motionBackgroundDrawable.setParentView(backgroundView);
+                    motionBackgroundDrawable.setGiftView(backgroundView); // MurkaGram: 13.4.6
                 }
                 backgroundDrawable = newDrawable;
                 if (attached && backgroundDrawable instanceof ChatBackgroundDrawable) {
@@ -234,12 +235,14 @@ public class SizeNotifierFrameLayout extends FrameLayout {
                         float scale = Math.max(scaleX, scaleY);
                         int width = (int) Math.ceil(drawable.getIntrinsicWidth() * scale * parallaxScale);
                         int height = (int) Math.ceil(drawable.getIntrinsicHeight() * scale * parallaxScale);
-                        int x = (getMeasuredWidth() - width) / 2 + (int) translationX;
+                        // MurkaGram: 13.4.6, the drawable respects its left bound; the pattern starts at the left edge, where it was always drawn
+                        int x = (int) translationX;
                         int y = backgroundTranslationY + (viewHeight - height) / 2 + actionBarHeight + (int) translationY;
                         canvas.save();
                         canvas.clipRect(0, actionBarHeight, width, getMeasuredHeight() - bottomClip);
                         drawable.setBounds(x, y, x + width, y + height);
                         drawable.draw(canvas);
+                        drawWallpaperGift(canvas, motionBackgroundDrawable, a == 1 && oldBackgroundDrawable != null && parentLayout != null ? themeAnimationValue : 1f);
                         checkSnowflake(canvas);
                         canvas.restore();
                     } else {
@@ -247,14 +250,14 @@ public class SizeNotifierFrameLayout extends FrameLayout {
                             canvas.save();
                             canvas.clipRect(0, 0, getMeasuredWidth(), getRootView().getMeasuredHeight() - bottomClip);
                         }
-                        motionBackgroundDrawable.setTranslationY(backgroundTranslationY);
                         int bottom = (int) (getRootView().getMeasuredHeight() - backgroundTranslationY + translationY);
                         if (animationInProgress) {
                             bottom -= emojiOffset;
                         } else if (emojiHeight != 0) {
                             bottom -= emojiHeight;
                         }
-                        drawable.setBounds(0, 0, getMeasuredWidth(), bottom);
+                        // MurkaGram: 13.4.6, the background is moved by its bounds (setTranslationY is gone)
+                        drawable.setBounds(0, backgroundTranslationY, getMeasuredWidth(), backgroundTranslationY + bottom);
                         drawable.draw(canvas);
                         if (bottomClip != 0) {
                             canvas.restore();
@@ -351,6 +354,28 @@ public class SizeNotifierFrameLayout extends FrameLayout {
         }
     }
 
+    // MurkaGram: 13.4.6, MotionBackgroundDrawable no longer draws the gift of a gift wallpaper itself
+    private final MotionBackgroundDrawable.GiftPlacement giftPlacement = new MotionBackgroundDrawable.GiftPlacement();
+
+    private void drawWallpaperGift(Canvas canvas, MotionBackgroundDrawable drawable, float alpha) {
+        if (!drawable.getGiftPlacement(giftPlacement)) {
+            return;
+        }
+        if (alpha < 1f) {
+            canvas.saveLayerAlpha(null, (int) (255 * alpha), Canvas.ALL_SAVE_FLAG);
+        } else {
+            canvas.save();
+        }
+        canvas.translate(giftPlacement.centerX, giftPlacement.centerY);
+        canvas.rotate(giftPlacement.rotation);
+        if (giftPlacement.mirrored) {
+            canvas.scale(1f, -1f);
+        }
+        canvas.translate(-giftPlacement.width / 2f, -giftPlacement.height / 2f);
+        drawable.drawGift(canvas, giftPlacement.width, giftPlacement.height);
+        canvas.restore();
+    }
+
     public void onUpdateBackgroundDrawable(Drawable drawable) {
 
     }
@@ -367,6 +392,7 @@ public class SizeNotifierFrameLayout extends FrameLayout {
         if (bitmap instanceof MotionBackgroundDrawable) {
             MotionBackgroundDrawable motionBackgroundDrawable = (MotionBackgroundDrawable) bitmap;
             motionBackgroundDrawable.setParentView(backgroundView);
+            motionBackgroundDrawable.setGiftView(backgroundView); // MurkaGram: 13.4.6
         }
         if (attached && backgroundDrawable instanceof ChatBackgroundDrawable) {
             ((ChatBackgroundDrawable) backgroundDrawable).onDetachedFromWindow(backgroundView);

@@ -2155,6 +2155,8 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                 MessageObject.TextLayoutBlock lastBlock = cell.getCaptionLayout().textLayoutBlocks.get(cell.getCaptionLayout().textLayoutBlocks.size() - 1);
                 lastLayout = lastBlock.textLayout;
                 yOffset = lastBlock.textYOffset(cell.getCaptionLayout().textLayoutBlocks) + lastBlock.padTop;
+            } else if (cell.getMessageObject().textLayoutBlocks == null || cell.getMessageObject().textLayoutBlocks.isEmpty()) {
+                return -1; // MurkaGram: articles
             } else {
                 MessageObject.TextLayoutBlock lastBlock = cell.getMessageObject().textLayoutBlocks.get(cell.getMessageObject().textLayoutBlocks.size() - 1);
                 lastLayout = lastBlock.textLayout;
@@ -2233,6 +2235,10 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                         return;
                     }
                 }
+                return;
+            }
+
+            if (messageObject.textLayoutBlocks == null) { // MurkaGram: articles
                 return;
             }
 

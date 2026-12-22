@@ -38,7 +38,7 @@ import org.telegram.classic.ui.ActionBar.ActionBar;
 import org.telegram.classic.ui.ActionBar.BackDrawable;
 import org.telegram.classic.ui.ActionBar.Theme;
 import org.telegram.classic.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.classic.ui.Components.RLottieImageView;
 import org.telegram.classic.ui.LaunchActivity;

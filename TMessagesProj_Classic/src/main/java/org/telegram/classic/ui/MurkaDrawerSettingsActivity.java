@@ -27,8 +27,8 @@ public class MurkaDrawerSettingsActivity extends UniversalFragment {
     private static final int ID_RESET = 2;
     private static final int ID_ITEM_BASE = 1000;
 
-    // MurkaGram: + "status" (эмодзи-статус)
-    private static final String[] ALL_KEYS = {"profile", "status", "newgroup", "secret", "channel", "contacts", "calls", "saved", "settings", "invite", "features", "ghost", "div"};
+    // MurkaGram: + "status" (эмодзи-статус), "news" (показывается, только если новости доступны аккаунту)
+    private static final String[] ALL_KEYS = {"profile", "status", "newgroup", "secret", "channel", "contacts", "calls", "saved", "news", "settings", "invite", "features", "ghost", "div"};
 
     private final ArrayList<String> keys = MurkaConfig.getDrawerItems();
     private int orderSectionId = -1;
@@ -169,6 +169,7 @@ public class MurkaDrawerSettingsActivity extends UniversalFragment {
             case "contacts": return R.drawable.classic_msg_contacts;
             case "calls": return R.drawable.classic_msg_calls;
             case "saved": return R.drawable.classic_msg_saved;
+            case "news": return R.drawable.tabs_news_24;
             case "settings": return R.drawable.classic_msg_settings_old;
             case "invite": return R.drawable.msg_invite;
             case "features": return R.drawable.classic_msg_help;
@@ -187,6 +188,7 @@ public class MurkaDrawerSettingsActivity extends UniversalFragment {
             case "contacts": return LocaleController.getString(R.string.Contacts);
             case "calls": return LocaleController.getString(R.string.Calls);
             case "saved": return LocaleController.getString(R.string.SavedMessages);
+            case "news": return LocaleController.getString(R.string.MurkaDrawerNews);
             case "settings": return LocaleController.getString(R.string.Settings);
             case "invite": return LocaleController.getString(R.string.InviteFriends);
             case "features": return LocaleController.getString(R.string.TelegramFeatures);

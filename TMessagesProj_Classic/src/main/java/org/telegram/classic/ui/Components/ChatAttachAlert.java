@@ -2560,6 +2560,10 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                         }
                         showLayout(todoLayout);
                     }
+                } else if (num == MURKA_ARTICLE_BUTTON) { // MurkaGram
+                    murkaOpenArticleOnDismiss = true;
+                    dismiss();
+                    return;
                 } else if (view.getTag() instanceof Integer) {
                     delegate.didPressedButton((Integer) view.getTag(), true, true, 0, 0, 0, isCaptionAbove(), false, 0);
                 }
@@ -3037,7 +3041,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     writeButton.invalidate();
                 }
 
-                if (!captionLimitBulletinShown && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !UserConfig.getInstance(currentAccount).isPremium() && codepointCount > MessagesController.getInstance(currentAccount).captionLengthLimitDefault && codepointCount < MessagesController.getInstance(currentAccount).captionLengthLimitPremium) {
+                if (!captionLimitBulletinShown && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !UserConfig.getInstance(currentAccount).isPremium() && codepointCount > MessagesController.getInstance(currentAccount).config.captionLengthLimitDefault.get() && codepointCount < MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get()) {
                     captionLimitBulletinShown = true;
                     showCaptionLimitBulletin(parentFragment);
                 }
@@ -3150,7 +3154,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     writeButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignored) {}
 
-                if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).captionLengthLimitPremium > codepointCount) {
+                if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get() > codepointCount) {
                     showCaptionLimitBulletin(parentFragment);
                 }
                 return;
@@ -3220,7 +3224,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     try {
                         writeButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignored) {}
-                    if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).captionLengthLimitPremium > codepointCount) {
+                    if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get() > codepointCount) {
                         showCaptionLimitBulletin(parentFragment);
                     }
                     if (messageSendPreview != null) {
@@ -3747,7 +3751,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             return;
         }
 
-        BulletinFactory.of(sizeNotifierFrameLayout, resourcesProvider).createCaptionLimitBulletin(MessagesController.getInstance(currentAccount).captionLengthLimitPremium, () -> {
+        BulletinFactory.of(sizeNotifierFrameLayout, resourcesProvider).createCaptionLimitBulletin(MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get(), () -> {
             dismiss(true);
             if (parentFragment != null) {
                 parentFragment.presentFragment(new PremiumPreviewFragment("caption_limit"));
@@ -5333,15 +5337,6 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
     @Override
     public void onOpenAnimationEnd() {
-        MediaController.AlbumEntry albumEntry;
-        if (baseFragment instanceof ChatActivity) {
-            albumEntry = MediaController.allMediaAlbumEntry;
-        } else {
-            albumEntry = MediaController.allPhotosAlbumEntry;
-        }
-        if (Build.VERSION.SDK_INT <= 19 && albumEntry == null) {
-            MediaController.loadGalleryPhotosAlbums(0);
-        }
         currentAttachLayout.onOpenAnimationEnd();
         AndroidUtilities.makeAccessibilityAnnouncement(getString("AccDescrAttachButton", R.string.AccDescrAttachButton));
         openTransitionFinished = true;
@@ -5523,6 +5518,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         private int contactButton;
         private int quickRepliesButton;
         private int locationButton;
+        private int articleButton; // MurkaGram: «Статья» из 13.4.6
         private int buttonsCount;
 
         public ButtonsAdapter(Context context) {
@@ -5576,6 +5572,11 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     } else if (position == todoButton) {
                         attachButton.setTextAndIcon(12, getString(R.string.Todo), Theme.chat_attachButtonDrawables[6], Theme.key_chat_attachTodoBackground, Theme.key_chat_attachTodoText);
                         attachButton.setTag(12);
+                    } else if (position == articleButton) { // MurkaGram
+                        final Drawable icon = getContext().getResources().getDrawable(R.drawable.classic_attach_article).mutate();
+                        icon.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_attachIcon), PorterDuff.Mode.SRC_IN));
+                        attachButton.setTextAndIcon(MURKA_ARTICLE_BUTTON, getString(R.string.AttachArticle), icon, Theme.key_chat_attachGalleryBackground, Theme.key_chat_attachGalleryText);
+                        attachButton.setTag(MURKA_ARTICLE_BUTTON);
                     }
                     break;
                 case VIEW_TYPE_BOT_BUTTON:
@@ -5625,6 +5626,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
             contactButton = -1;
             quickRepliesButton = -1;
             locationButton = -1;
+            articleButton = -1;
             attachBotsStartRow = -1;
             attachBotsEndRow = -1;
             if (!(baseFragment instanceof ChatActivity)) {
@@ -5674,6 +5676,9 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
 
                 if (plainTextEnabled) {
                     locationButton = buttonsCount++;
+                }
+                if (plainTextEnabled && murkaCanOpenArticle()) { // MurkaGram
+                    articleButton = buttonsCount++;
                 }
 
                 if (pollsEnabled) {
@@ -5839,6 +5844,7 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
                     })
                     .setOnPreDismissListener(di -> {
                         confirmationAlertShown = false;
+                        murkaOpenArticleOnDismiss = false; // MurkaGram
                     })
                     .create();
             dialog.show();
@@ -5864,6 +5870,25 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
         captionLimitBulletinShown = false;
         super.dismiss();
         allowPassConfirmationAlert = false;
+        if (murkaOpenArticleOnDismiss) { // MurkaGram: закрылись по кнопке «Статья»
+            murkaOpenArticleOnDismiss = false;
+            if (murkaCanOpenArticle()) {
+                ((ChatActivity) this.baseFragment).getChatActivityEnterView().openRichEditor();
+            }
+        }
+    }
+
+    // MurkaGram: кнопка «Статья» (13.4.6) — закрывает меню и открывает полноэкранный редактор
+    private static final int MURKA_ARTICLE_BUTTON = 16; // как LAYOUT_TYPE_RICH в 13.4.6
+    private boolean murkaOpenArticleOnDismiss;
+
+    private boolean murkaCanOpenArticle() {
+        if (!(baseFragment instanceof ChatActivity) || editingMessageObject != null || avatarPicker != 0 || isPhotoPicker || storyMediaPicker) {
+            return false;
+        }
+        final ChatActivity chatActivity = (ChatActivity) baseFragment;
+        return !chatActivity.isSecretChat() && chatActivity.getChatActivityEnterView() != null && !chatActivity.getChatActivityEnterView().isEditingMessage()
+            && MessagesController.getInstance(currentAccount).richEditorAvailable();
     }
 
     @Override

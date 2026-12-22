@@ -80,9 +80,6 @@ import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ArticleViewer;
-import org.telegram.ui.ChatActivity;
-import org.telegram.ui.Cells.ChatMessageCell;
-import org.telegram.ui.Cells.ChatMessageTransitionParams;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.Components.RichWidgetBlock;
 import org.telegram.ui.Components.AnimatedArrowDrawable;
@@ -192,8 +189,7 @@ public class RichMessageLayout {
     protected int maxWidth;
     protected int minWidth;
     protected Theme.ResourcesProvider resourcesProvider;
-    private ChatMessageCell cell;
-    private ChatMessageCell.ChatMessageCellDelegate delegate;
+    private RichMessageHost cell; // MurkaGram: dual UI, the cell of either edition with its delegate
 
     private ButtonBounce showMoreBounce;
     private Paint showMorePaint;
@@ -214,7 +210,7 @@ public class RichMessageLayout {
     public boolean isTranslating() { return forceTranslationLoading || (messageObject != null && MessagesController.getInstance(currentAccount).getTranslateController().isTranslating(messageObject)); }
 
     public boolean isPinnedTop() { return cell != null && cell.isPinnedTop(); }
-    public boolean hasNameOffset() { return cell != null && cell.namesOffset > 0; }
+    public boolean hasNameOffset() { return cell != null && cell.getNamesOffset() > 0; }
 
     public RichMessageLayout(MessageObject messageObject, int maxWidth, RichMessageLayout prev) {
         this.messageObject = messageObject;
@@ -347,9 +343,9 @@ public class RichMessageLayout {
                 || color instanceof TLRPC.TL_peerColor && (color.flags & 1) != 0;
     }
 
-    public void setChatMessageCellDelegate(ChatMessageCell cell, ChatMessageCell.ChatMessageCellDelegate delegate) {
-        this.cell = cell;
-        this.delegate = delegate;
+    // MurkaGram: dual UI
+    public void setHost(RichMessageHost host) {
+        this.cell = host;
     }
 
     public int getGap() {
@@ -397,14 +393,54 @@ public class RichMessageLayout {
         isPart = richMessage.part;
 
         this.prev = prev;
+        // A pageBlockGroup (top level of a streaming draft) is laid out as its blocks; it only says how they are typed
+        final ArrayList<TL_iv.PageBlock> pageBlocks = new ArrayList<>(richMessage.blocks.size());
+        final ArrayList<TL_iv.pageBlockGroup> pageBlockGroups = new ArrayList<>(richMessage.blocks.size());
         for (int i = 0; i < richMessage.blocks.size(); ++i) {
             final TL_iv.PageBlock pageBlock = richMessage.blocks.get(i);
-            final RichBlock block = emitBlock(pageBlock, 0, new Rect(), 0, previousBlockIsParagraph(richMessage.blocks, i));
+            if (pageBlock instanceof TL_iv.pageBlockGroup) {
+                final TL_iv.pageBlockGroup group = (TL_iv.pageBlockGroup) pageBlock;
+                final ArrayList<TL_iv.PageBlock> children = TL_iv.pageBlockGroup.unwrap(group.blocks);
+                if (children == null) continue;
+                for (int j = 0; j < children.size(); ++j) {
+                    pageBlocks.add(children.get(j));
+                    pageBlockGroups.add(group);
+                }
+            } else {
+                pageBlocks.add(pageBlock);
+                pageBlockGroups.add(null);
+            }
+        }
+        // Typing runs: a group with an id, then the blocks after it up to the next such group
+        final HashMap<String, Integer> segmentCounts = new HashMap<>();
+        String segment = null, afterSegment = "after:";
+        TL_iv.pageBlockGroup lastGroup = null;
+        for (int i = 0; i < pageBlocks.size(); ++i) {
+            final TL_iv.PageBlock pageBlock = pageBlocks.get(i);
+            final TL_iv.pageBlockGroup group = pageBlockGroups.get(i);
+            if (group != lastGroup || i == 0) {
+                if (group != null && group.id != null) {
+                    final String key = "group:" + group.id;
+                    final int count = segmentCounts.containsKey(key) ? segmentCounts.get(key) : 0;
+                    segmentCounts.put(key, count + 1);
+                    segment = count == 0 ? key : key + "#" + count;
+                    afterSegment = "after:" + segment;
+                } else {
+                    segment = afterSegment;
+                }
+                lastGroup = group;
+            }
+            final int firstBlock = blocks.size();
+            final RichBlock block = emitBlock(pageBlock, 0, new Rect(), 0, previousBlockIsParagraph(pageBlocks, i));
+            for (int j = firstBlock; j < blocks.size(); ++j) {
+                blocks.get(j).typingSegment = segment;
+                blocks.get(j).typingDisabled = group != null && group.no_animate;
+            }
             if (block instanceof RichTextBlock && (pageBlock instanceof TL_iv.pageBlockParagraph || ArticleViewer.isHeadingBlock(pageBlock))) {
                 final RichTextBlock textBlock = (RichTextBlock) block;
                 textBlock.setContentPadding(
                     i == 0 && pageBlock instanceof TL_iv.pageBlockParagraph ? 0 : textBlock.contentPaddingTop,
-                    i == richMessage.blocks.size() - 1 ? 0 : textBlock.contentPaddingBottom
+                    i == pageBlocks.size() - 1 ? 0 : textBlock.contentPaddingBottom
                 );
             }
         }
@@ -670,8 +706,8 @@ public class RichMessageLayout {
         if (view != null) {
             view.invalidate();
         }
-        if (cell != null && delegate != null) {
-            delegate.forceUpdate(cell, true, true);
+        if (getDelegate() != null) {
+            getDelegate().forceUpdate(true, true);
         }
     }
 
@@ -700,9 +736,8 @@ public class RichMessageLayout {
         this.view = null;
         for (int i = 0; i < blocks.size(); ++i)
             blocks.get(i).detach(view);
-        if (view == cell) {
+        if (cell != null && view == cell.getView()) {
             cell = null;
-            delegate = null;
         }
     }
     public boolean isAttached() {
@@ -867,7 +902,18 @@ public class RichMessageLayout {
 
     private RichBlock emitBlock(TL_iv.PageBlock pageBlock, int level, Rect padding, int textFlags, boolean previousSiblingParagraph) {
         if (padding.left + padding.right >= maxWidth) return null;
-        if (pageBlock instanceof TL_iv.pageBlockThinking) {
+        if (pageBlock instanceof TL_iv.pageBlockGroup) {
+            // Only allowed at the top level (laid out in layout()); anywhere else it is shown as its blocks
+            final ArrayList<TL_iv.PageBlock> children = TL_iv.pageBlockGroup.unwrap(((TL_iv.pageBlockGroup) pageBlock).blocks);
+            RichBlock last = null;
+            if (children != null) {
+                for (int i = 0; i < children.size(); ++i) {
+                    final RichBlock block = emitBlock(children.get(i), level, padding, textFlags, i == 0 ? previousSiblingParagraph : previousBlockIsParagraph(children, i));
+                    if (block != null) last = block;
+                }
+            }
+            return last;
+        } else if (pageBlock instanceof TL_iv.pageBlockThinking) {
             final RichThinkingBlock block = new RichThinkingBlock(this, new Rect(), maxWidth, formatText(pageBlock.text));
             blocks.add(block);
             return block;
@@ -1344,7 +1390,7 @@ public class RichMessageLayout {
         return out;
     }
 
-    private void drawBackground(Canvas canvas, ChatMessageTransitionParams tp) {
+    private void drawBackground(Canvas canvas, RichMessageHost.Transition tp) {
         if (!quotes.isEmpty()) {
             for (QuoteBackground q : quotes) {
                 int quoteTop = getBlockTop(q.startBlockIndex, tp);
@@ -1375,12 +1421,12 @@ public class RichMessageLayout {
         }
     }
 
-    private void drawPullquoteBackground(Canvas canvas, RichPullquoteBlock block, ChatMessageTransitionParams tp) {
+    private void drawPullquoteBackground(Canvas canvas, RichPullquoteBlock block, RichMessageHost.Transition tp) {
         final int textWidth = block.getTextWidth();
         if (textWidth <= 0) return;
 
         final boolean animated = tp != null && (detailsAnimating || blockquoteAnimating);
-        final float progress = animated ? Math.max(0f, Math.min(1f, tp.animateChangeProgress)) : 1f;
+        final float progress = animated ? Math.max(0f, Math.min(1f, tp.getChangeProgress())) : 1f;
         final float alpha = animated
             ? AndroidUtilities.lerp(block.prevVisible ? 1f : 0f, block.currVisible ? 1f : 0f, progress)
             : (block.currVisible ? 1f : 0f);
@@ -1424,9 +1470,9 @@ public class RichMessageLayout {
         pullquoteIcon.setAlpha(0xFF);
     }
 
-    private int getBlockTop(int index, ChatMessageTransitionParams tp) {
+    private int getBlockTop(int index, RichMessageHost.Transition tp) {
         if (index >= 0 && index < blocks.size() && tp != null && (detailsAnimating || blockquoteAnimating)) {
-            final float prog = Math.max(0f, Math.min(1f, tp.animateChangeProgress));
+            final float prog = Math.max(0f, Math.min(1f, tp.getChangeProgress()));
             final RichBlock block = blocks.get(index);
             return Math.round(AndroidUtilities.lerp(block.prevY, block.currY, prog));
         }
@@ -1439,7 +1485,7 @@ public class RichMessageLayout {
             if (i == index) return y;
             if (visible) {
                 if (tp != null && (detailsAnimating || blockquoteAnimating)) {
-                    final float prog = Math.max(0f, Math.min(1f, tp.animateChangeProgress));
+                    final float prog = Math.max(0f, Math.min(1f, tp.getChangeProgress()));
                     y += AndroidUtilities.lerp(block.prevH, block.currH, prog);
                 } else {
                     y += block.getHeight();
@@ -1449,9 +1495,9 @@ public class RichMessageLayout {
         }
         return height;
     }
-    private int getBlockBottom(int index, ChatMessageTransitionParams tp) {
+    private int getBlockBottom(int index, RichMessageHost.Transition tp) {
         if (index >= 0 && index < blocks.size() && tp != null && (detailsAnimating || blockquoteAnimating)) {
-            final float prog = Math.max(0f, Math.min(1f, tp.animateChangeProgress));
+            final float prog = Math.max(0f, Math.min(1f, tp.getChangeProgress()));
             final RichBlock block = blocks.get(index);
             final int bottomInset = Math.max(0, block.padding.bottom - dp(4));
             final float prevBottom = block.prevY + block.prevH - (block.prevVisible ? bottomInset : 0);
@@ -1466,7 +1512,7 @@ public class RichMessageLayout {
             if (visible && lastVisible) y += getGap();
             if (visible) {
                 if (tp != null && (detailsAnimating || blockquoteAnimating)) {
-                    final float prog = Math.max(0f, Math.min(1f, tp.animateChangeProgress));
+                    final float prog = Math.max(0f, Math.min(1f, tp.getChangeProgress()));
                     y += AndroidUtilities.lerp(block.prevH, block.currH, prog);
                 } else {
                     y += block.getHeight();
@@ -1495,12 +1541,12 @@ public class RichMessageLayout {
     public int padLeft;
     public int padRight;
 
-    private void drawInternal(Canvas canvas, ChatMessageTransitionParams tp) {
+    private void drawInternal(Canvas canvas, RichMessageHost.Transition tp) {
         float clipTop = 0f, clipBottom = 0f;
-        final boolean hasClip = cell != null && cell.visibleHeight > 0;
+        final boolean hasClip = cell != null && cell.getVisibleHeight() > 0;
         if (hasClip) {
-            clipTop = cell.childPosition - cell.textY;
-            clipBottom = clipTop + cell.visibleHeight;
+            clipTop = cell.getChildPosition() - cell.getTextY();
+            clipBottom = clipTop + cell.getVisibleHeight();
         }
         drawInternal(canvas, tp, hasClip, clipTop, clipBottom);
     }
@@ -1523,11 +1569,11 @@ public class RichMessageLayout {
         }
     }
 
-    private void drawInternal(Canvas canvas, ChatMessageTransitionParams tp, boolean hasClip, float clipTop, float clipBottom) {
+    private void drawInternal(Canvas canvas, RichMessageHost.Transition tp, boolean hasClip, float clipTop, float clipBottom) {
         drawBackground(canvas, tp);
         updateTranslationLoading();
 
-        final float prog = (tp != null && (detailsAnimating || blockquoteAnimating)) ? Math.max(0f, Math.min(1f, tp.animateChangeProgress)) : 1f;
+        final float prog = (tp != null && (detailsAnimating || blockquoteAnimating)) ? Math.max(0f, Math.min(1f, tp.getChangeProgress())) : 1f;
         detailsAnimationProgress = prog;
         if (prog >= 1f) {
             detailsAnimating = false;
@@ -1615,7 +1661,7 @@ public class RichMessageLayout {
         return false;
     }
 
-    public void draw(Canvas canvas, int padLeft, int padRight, ChatMessageTransitionParams tp) {
+    public void draw(Canvas canvas, int padLeft, int padRight, RichMessageHost.Transition tp) {
         setBubblePaddings(padLeft, padRight);
         textPaint.linkColor = getThemedColor(isOut() ? Theme.key_chat_messageLinkOut : Theme.key_chat_messageLinkIn);
 
@@ -1634,7 +1680,7 @@ public class RichMessageLayout {
         }
     }
 
-    public void draw(Canvas canvas, int padLeft, int padRight, ChatMessageTransitionParams tp, float clipTop, float clipBottom) {
+    public void draw(Canvas canvas, int padLeft, int padRight, RichMessageHost.Transition tp, float clipTop, float clipBottom) {
         setBubblePaddings(padLeft, padRight);
         textPaint.linkColor = getThemedColor(isOut() ? Theme.key_chat_messageLinkOut : Theme.key_chat_messageLinkIn);
         drawInternal(canvas, tp, clipBottom > clipTop, clipTop, clipBottom);
@@ -1675,7 +1721,7 @@ public class RichMessageLayout {
         final float top = contentBottom + dp(4);
         showMoreRect.set(cx - buttonWidth / 2f, top, cx + buttonWidth / 2f, top + buttonHeight);
 
-        final boolean loading = cell != null && delegate != null && delegate.isProgressLoading(cell, ChatActivity.PROGRESS_FULL_ARTICLE);
+        final boolean loading = getDelegate() != null && getDelegate().isFullArticleLoading();
         if (showMoreLoading != null && !loading && !showMoreLoading.isDisappeared() && !showMoreLoading.isDisappearing()) {
             showMoreLoading.disappear();
         }
@@ -1769,8 +1815,8 @@ public class RichMessageLayout {
         return pressedBlock != null && pressedBlock.isPressingLink();
     }
 
-    public ChatMessageCell getCell() { return cell; }
-    public ChatMessageCell.ChatMessageCellDelegate getDelegate() { return delegate; }
+    public RichMessageHost getCell() { return cell; }
+    public RichMessageHost getDelegate() { return cell != null && cell.hasDelegate() ? cell : null; }
 
     private boolean handleAnchorClick(String url) {
         if (url == null || !url.startsWith("#")) return false;
@@ -1799,7 +1845,7 @@ public class RichMessageLayout {
         if (cell == null) return false;
         if (blockIndex < 0 || blockIndex >= blocks.size()) return false;
 
-        ViewParent p = cell.getParent();
+        ViewParent p = cell.getView().getParent();
         RecyclerView list = null;
         while (p != null) {
             if (p instanceof RecyclerView) {
@@ -1811,7 +1857,7 @@ public class RichMessageLayout {
         if (list == null) return false;
 
         final int blockY = getBlockTop(blockIndex, null);
-        final int targetInList = cell.getTop() + cell.textY + blockY;
+        final int targetInList = cell.getView().getTop() + cell.getTextY() + blockY;
         final int delta = targetInList - list.getPaddingTop() - dp(8);
         list.smoothScrollBy(0, delta);
         return true;
@@ -1911,9 +1957,9 @@ public class RichMessageLayout {
                     if (showMoreBounce != null) showMoreBounce.setPressed(false);
                     final boolean hit = act == MotionEvent.ACTION_UP && showMoreRect.contains(x, y);
                     showMorePressed = false;
-                    if (hit && delegate != null && cell != null) {
+                    if (hit && getDelegate() != null) {
                         if (view != null) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                        delegate.didPressShowMore(cell);
+                        getDelegate().didPressShowMore();
                     }
                     return true;
                 }
@@ -2410,21 +2456,21 @@ public class RichMessageLayout {
             if (block == TEXT_FLAG_BLOCK_CODE) {
                 return Typeface.MONOSPACE;
             } else if (block == TEXT_FLAG_BLOCK_QUOTE_CAPTION) {
-                return AndroidUtilities.bold();
+                return AndroidUtilities.bold(AndroidUtilities.BOLD_MESSAGES); // MurkaGram
             } else if (block >= 1 && block <= 6) {
                 if (hasFlag(flags, TEXT_FLAG_ITALIC)) {
-                    return AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC);
+                    return AndroidUtilities.boldItalic(AndroidUtilities.BOLD_MESSAGES); // MurkaGram
                 }
-                return AndroidUtilities.bold();
+                return AndroidUtilities.bold(AndroidUtilities.BOLD_MESSAGES); // MurkaGram
             } else if (hasFlag(flags, TEXT_FLAG_MONO)) {
                 return Typeface.MONOSPACE;
             }
             final boolean bold = hasFlag(flags, TEXT_FLAG_BOLD);
             final boolean italic = hasFlag(flags, TEXT_FLAG_ITALIC) || block == TEXT_FLAG_BLOCK_PULLQUOTE;
             if (bold && italic) {
-                return AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC);
+                return AndroidUtilities.boldItalic(AndroidUtilities.BOLD_MESSAGES); // MurkaGram
             } else if (bold) {
-                return AndroidUtilities.bold();
+                return AndroidUtilities.bold(AndroidUtilities.BOLD_MESSAGES); // MurkaGram
             } else if (italic) {
                 return AndroidUtilities.getTypeface("fonts/ritalic.ttf");
             } else {
@@ -3082,13 +3128,13 @@ public class RichMessageLayout {
                 if (pressedEmoji != null) {
                     final AnimatedEmojiSpan e = pressedEmoji;
                     pressedEmoji = null;
-                    final ChatMessageCell cell = root.getCell();
-                    final ChatMessageCell.ChatMessageCellDelegate dele = root.getDelegate();
+                    final RichMessageHost cell = root.getCell();
+                    final RichMessageHost dele = root.getDelegate();
                     if (cell != null && dele != null) {
                         if (view != null) {
                             view.playSoundEffect(SoundEffectConstants.CLICK);
                         }
-                        dele.didPressAnimatedEmoji(cell, e);
+                        dele.didPressAnimatedEmoji(e);
                     }
                     return true;
                 }
@@ -3168,13 +3214,13 @@ public class RichMessageLayout {
             if (span instanceof StyleSpan && hasFlag(((StyleSpan) span).flags, TEXT_FLAG_MONO)) {
                 dispatched = new URLSpanMono(layout.getText(), pressedLinkStart, pressedLinkEnd, (byte) (root.isOut() ? 1 : 0));
             }
-            final ChatMessageCell.ChatMessageCellDelegate delegate = root.getDelegate();
-            final ChatMessageCell cell = root.getCell();
+            final RichMessageHost delegate = root.getDelegate();
+            final RichMessageHost cell = root.getCell();
             if (delegate != null && cell != null) {
                 if (view != null && !longPress) {
                     view.playSoundEffect(SoundEffectConstants.CLICK);
                 }
-                delegate.didPressUrl(cell, dispatched, longPress);
+                delegate.didPressUrl(dispatched, longPress);
             } else if (!longPress) {
                 if (view != null && span instanceof ClickableSpan) {
                     view.playSoundEffect(SoundEffectConstants.CLICK);
@@ -3774,10 +3820,10 @@ public class RichMessageLayout {
                 root.view.invalidate();
             }
 
-            final ChatMessageCell cell = root.getCell();
-            final ChatMessageCell.ChatMessageCellDelegate delegate = root.getDelegate();
+            final RichMessageHost cell = root.getCell();
+            final RichMessageHost delegate = root.getDelegate();
             if (cell != null && delegate != null) {
-                delegate.forceUpdate(cell, true, true);
+                delegate.forceUpdate(true, true);
             }
         }
 
@@ -4162,10 +4208,10 @@ public class RichMessageLayout {
                 root.view.invalidate();
             }
 
-            final ChatMessageCell cell = root.getCell();
-            final ChatMessageCell.ChatMessageCellDelegate delegate = root.getDelegate();
+            final RichMessageHost cell = root.getCell();
+            final RichMessageHost delegate = root.getDelegate();
             if (cell != null && delegate != null) {
-                delegate.forceUpdate(cell, true, true);
+                delegate.forceUpdate(true, true);
             }
         }
     }
@@ -4234,12 +4280,15 @@ public class RichMessageLayout {
         private final ArrayList<CellBlock> cellBlocks = new ArrayList<>();
 
         private static final class CellBlock implements MultiLayoutTypingAnimator.Block {
+            final RichTableBlock table;
             final TableLayout.Child child;
-            CellBlock(TableLayout.Child c) { child = c; }
+            CellBlock(RichTableBlock table, TableLayout.Child c) { this.table = table; child = c; }
             @Override public Layout getLayout() {
                 return child.textLayout == null ? null : child.textLayout.getLayout();
             }
             @Override public View getParentView() { return null; }
+            @Override public String getTypingSegment() { return table.typingSegment; }
+            @Override public boolean isTypingDisabled() { return table.typingDisabled; }
         }
 
         private final int viewportWidth;
@@ -4354,7 +4403,7 @@ public class RichMessageLayout {
                 final TableLayout.Child child = tableLayout.getChildAt(i);
                 if (child.textLayout instanceof Text) {
                     cellTexts.add((Text) child.textLayout);
-                    cellBlocks.add(new CellBlock(child));
+                    cellBlocks.add(new CellBlock(this, child));
                 }
             }
             final ArrayList<TextSelectionHelper.TextLayoutBlock> selectable = new ArrayList<>();
@@ -4874,26 +4923,26 @@ public class RichMessageLayout {
             unsupportedBlockDrawable.setSubtitle(LocaleController.getString(R.string.UnsupportedBlockMessage));
             unsupportedBlockDrawable.setButtonText(LocaleController.getString(R.string.UnsupportedUpdate));
             unsupportedBlockDrawable.setOnClickListener(() -> {
-                if (root.delegate != null) {
-                    root.delegate.didPressAppUpdateButton();
+                if (root.getDelegate() != null) {
+                    root.getDelegate().didPressAppUpdateButton();
                 }
             });
             unsupportedBlockWidth = this.maxWidth;
             unsupportedBlockHeight = unsupportedBlockDrawable.measure(unsupportedBlockWidth);
         }
 
-        public float getY(ChatMessageTransitionParams tp) {
+        public float getY(RichMessageHost.Transition tp) {
             if (tp != null && (root.detailsAnimating || root.blockquoteAnimating)) {
-                final float prog = Math.max(0f, Math.min(1f, tp.animateChangeProgress));
+                final float prog = Math.max(0f, Math.min(1f, tp.getChangeProgress()));
                 return AndroidUtilities.lerp(prevY, currY, prog);
             } else {
                 return currY;
             }
         }
 
-        public float getHeight(ChatMessageTransitionParams tp) {
+        public float getHeight(RichMessageHost.Transition tp) {
             if (tp != null && (root.detailsAnimating || root.blockquoteAnimating)) {
-                final float prog = Math.max(0f, Math.min(1f, tp.animateChangeProgress));
+                final float prog = Math.max(0f, Math.min(1f, tp.getChangeProgress()));
                 return AndroidUtilities.lerp(prevH, currH, prog);
             } else {
                 return currH;
@@ -5157,14 +5206,14 @@ public class RichMessageLayout {
         }
 
         private void onButtonClick(RichButton button) {
-            if (root.delegate != null) {
-                root.delegate.didPressBotButton(root.cell, button.pageButton);
+            if (root.getDelegate() != null) {
+                root.getDelegate().didPressBotButton(button.pageButton);
             }
         }
 
         private void onButtonLongClick(RichButton button) {
-            if (root.delegate != null) {
-                root.delegate.didLongPressBotButton(root.cell, button.pageButton);
+            if (root.getDelegate() != null) {
+                root.getDelegate().didLongPressBotButton(button.pageButton);
             }
         }
 
@@ -5902,14 +5951,14 @@ public class RichMessageLayout {
             button.setPressed(pressed);
         }
 
-        public void didPress(ChatMessageCell cell, ChatMessageCell.ChatMessageCellDelegate delegate, boolean longPress) {
+        public void didPress(RichMessageHost cell, RichMessageHost delegate, boolean longPress) {
             if (cell == null || delegate == null) {
                 return;
             }
             if (longPress) {
-                delegate.didLongPressBotButton(cell, textButton);
+                delegate.didLongPressBotButton(textButton);
             } else {
-                delegate.didPressBotButton(cell, textButton);
+                delegate.didPressBotButton(textButton);
             }
         }
 
@@ -6249,9 +6298,9 @@ public class RichMessageLayout {
                 } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                     copyPressed = false;
                     if (view != null) view.invalidate();
-                    final ChatMessageCell.ChatMessageCellDelegate delegate = root.getDelegate();
+                    final RichMessageHost delegate = root.getDelegate();
                     if (act == MotionEvent.ACTION_UP && delegate != null) {
-                        delegate.didPressRichCodeCopy(root.getCell(), plain, language);
+                        delegate.didPressRichCodeCopy(plain, language);
                     }
                 }
                 return true;
@@ -7032,8 +7081,8 @@ public class RichMessageLayout {
                         if (view != null) view.playSoundEffect(SoundEffectConstants.CLICK);
                         if (isSpoiler() && !spoilerReveal.isRevealing()) {
                             startSpoilerReveal();
-                        } else if (root.delegate != null) {
-                            root.delegate.openArticlePhoto(root.cell, getBlock());
+                        } else if (root.getDelegate() != null) {
+                            root.getDelegate().openArticlePhoto(getBlock());
                         }
                         return true;
                     }
@@ -7075,8 +7124,8 @@ public class RichMessageLayout {
                 startSpoilerReveal();
                 return true;
             }
-            if (root.delegate != null) {
-                root.delegate.openArticlePhoto(root.cell, getBlock());
+            if (root.getDelegate() != null) {
+                root.getDelegate().openArticlePhoto(getBlock());
                 return true;
             }
             return false;
@@ -7111,7 +7160,7 @@ public class RichMessageLayout {
                 }
                 if (view != null) view.invalidate();
             } else if (buttonState == 3) {
-                if (root.delegate != null) root.delegate.openArticlePhoto(root.cell, getBlock());
+                if (root.getDelegate() != null) root.getDelegate().openArticlePhoto(getBlock());
             }
         }
 
@@ -7264,6 +7313,8 @@ public class RichMessageLayout {
         protected void applyImage(boolean allowMedia) {
             if (photo == null || sizeFull == null) return;
             final ImageLocation thumbLoc = strippedSize != null ? ImageLocation.getForPhoto(strippedSize, photo) : null;
+            // same stripped thumb key with and without the full image, so starting a download keeps the thumb
+            imageReceiver.setStrippedLocation(ImageLocation.getForPhoto(sizeFull, photo));
             if (allowMedia) {
                 imageReceiver.setImage(
                     null, null,
@@ -7389,6 +7440,7 @@ public class RichMessageLayout {
             if (document == null) return;
             final ImageLocation thumbLoc = strippedThumb != null ? ImageLocation.getForDocument(strippedThumb, document) : null;
             final ImageLocation imageLoc = previewThumb != null ? ImageLocation.getForDocument(previewThumb, document) : null;
+            imageReceiver.setStrippedLocation(ImageLocation.getForDocument(document));
             if (allowMedia && isVideo && (allowAutoplay() || mediaForced)) {
                 imageReceiver.setAllowStartAnimation(true);
                 imageReceiver.setAutoRepeat(1);
@@ -7871,7 +7923,7 @@ public class RichMessageLayout {
         }
 
         private boolean canShowOptions() {
-            return currentDocument != null && root.cell != null && root.delegate != null && root.delegate.canSaveRichDocument(root.cell);
+            return currentDocument != null && root.getDelegate() != null && root.getDelegate().canSaveRichDocument();
         }
 
         private int getMenuX() {
@@ -7899,7 +7951,7 @@ public class RichMessageLayout {
                     optionsPressed = false;
                     if (openOptions && canShowOptions()) {
                         if (view != null) view.playSoundEffect(SoundEffectConstants.CLICK);
-                        root.delegate.didPressRichDocumentOptions(root.cell, currentDocument, getCellBounds());
+                        root.getDelegate().didPressRichDocumentOptions(currentDocument, getCellBounds());
                     }
                     return true;
                 }
@@ -8202,7 +8254,7 @@ public class RichMessageLayout {
                     optionsPressed = false;
                     if (openOptions && document != null && canShowOptions()) {
                         if (view != null) view.playSoundEffect(SoundEffectConstants.CLICK);
-                        root.delegate.didPressRichDocumentOptions(root.cell, document, getCellBounds());
+                        root.getDelegate().didPressRichDocumentOptions(document, getCellBounds());
                     }
                     return true;
                 }
@@ -8219,7 +8271,7 @@ public class RichMessageLayout {
         }
 
         private boolean canShowOptions() {
-            return document != null && root.cell != null && root.delegate != null && root.delegate.canSaveRichDocument(root.cell);
+            return document != null && root.getDelegate() != null && root.getDelegate().canSaveRichDocument();
         }
 
         private int getMenuX() {
@@ -8548,7 +8600,7 @@ public class RichMessageLayout {
                 if (radialProgress != null) radialProgress.setIcon(MediaActionDrawable.ICON_NONE, false, animated);
                 if (view != null) view.invalidate();
             } else if (buttonState == 3) {
-                if (root.delegate != null) root.delegate.openArticlePhoto(root.cell, pageBlock);
+                if (root.getDelegate() != null) root.getDelegate().openArticlePhoto(pageBlock);
             }
         }
 
@@ -8590,8 +8642,8 @@ public class RichMessageLayout {
                             final float w = imageReceiver.getImageWidth();
                             final float h = imageReceiver.getImageHeight();
                             spoilerReveal.start(view, imageReceiver.getImageX() + w / 2f, imageReceiver.getImageY() + h / 2f, w, h);
-                        } else if (root.delegate != null) {
-                            root.delegate.openArticlePhoto(root.cell, pageBlock);
+                        } else if (root.getDelegate() != null) {
+                            root.getDelegate().openArticlePhoto(pageBlock);
                         }
                         return true;
                     }
@@ -8619,8 +8671,8 @@ public class RichMessageLayout {
                 spoilerReveal.start(view, imageReceiver.getImageX() + w / 2f, imageReceiver.getImageY() + h / 2f, w, h);
                 return true;
             }
-            if (root.delegate != null) {
-                root.delegate.openArticlePhoto(root.cell, pageBlock);
+            if (root.getDelegate() != null) {
+                root.getDelegate().openArticlePhoto(pageBlock);
                 return true;
             }
             return false;
@@ -9482,6 +9534,13 @@ public class RichMessageLayout {
         private ButtonBounce checkboxBounce;
 
         public MultiLayoutTypingAnimator typingAnimator;
+        /** The typing run of a streaming draft this block is in, see {@link MultiLayoutTypingAnimator.Block#getTypingSegment}. */
+        public String typingSegment;
+        /** In a pageBlockGroup with no_animate: shown at once, not typed. */
+        public boolean typingDisabled;
+
+        @Override public String getTypingSegment() { return typingSegment; }
+        @Override public boolean isTypingDisabled() { return typingDisabled; }
 
         public RichDetailsBlock parentDetails;
 
@@ -9635,10 +9694,10 @@ public class RichMessageLayout {
         }
 
         protected RectF getCellBounds() {
-            final float top = root.cell.getTextY() + currY + padding.top;
+            final float top = root.getCell().getTextY() + currY + padding.top;
             return new RectF(
-                root.cell.getTextX() - root.padLeft + dp(4), top,
-                root.cell.getTextX() + root.getMinWidth() + root.padRight - dp(4), top + getHeight() - padding.top - padding.bottom
+                root.getCell().getTextX() - root.padLeft + dp(4), top,
+                root.getCell().getTextX() + root.getMinWidth() + root.padRight - dp(4), top + getHeight() - padding.top - padding.bottom
             );
         }
 
@@ -9841,13 +9900,13 @@ public class RichMessageLayout {
         private boolean canToggleCheckbox() {
             return checkbox != null && checkboxItem != null
                 && root.getCell() != null && root.getDelegate() != null
-                && root.getDelegate().canToggleRichMessageCheckbox(root.getCell());
+                && root.getDelegate().canToggleRichMessageCheckbox();
         }
 
         private void toggleCheckbox() {
             if (!canToggleCheckbox()) return;
             if (!MessagesController.getInstance(root.currentAccount).richEditorAllowed()) {
-                new PremiumFeatureBottomSheet(root.cell.getContext(), PremiumPreviewFragment.PREMIUM_FEATURE_RICH_EDITOR, true, root.resourcesProvider).show();
+                new PremiumFeatureBottomSheet(root.getCell().getView().getContext(), PremiumPreviewFragment.PREMIUM_FEATURE_RICH_EDITOR, true, root.resourcesProvider).show();
                 return;
             }
             final boolean newChecked = !getCheckboxChecked();
@@ -9864,7 +9923,7 @@ public class RichMessageLayout {
                 checkbox.setChecked(!newChecked, true);
                 invalidateCell();
             };
-            root.getDelegate().didToggleRichMessageCheckbox(root.getCell(), newChecked, revertOnError);
+            root.getDelegate().didToggleRichMessageCheckbox(newChecked, revertOnError);
         }
         public boolean isHorizontallyDragging() { return false; }
         public boolean isPressingLink() {

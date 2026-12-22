@@ -255,7 +255,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
     public void setOpenBotButton(boolean show) {
         if (openBot == show) return;
         if (openButtonText == null) {
-            openButtonText = new Text(getString(R.string.BotOpen), 14, AndroidUtilities.bold());
+            openButtonText = new Text(getString(R.string.BotOpen), 14, AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
         }
         final int buttonWidth = show ? (int) openButtonText.getCurrentWidth() + dp(15 + 15) : 0;
         setPadding(LocaleController.isRTL ? buttonWidth : 0, 0, LocaleController.isRTL ? 0 : buttonWidth, 0);
@@ -527,7 +527,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         if (customPaints) {
             if (namePaint == null) {
                 namePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                namePaint.setTypeface(AndroidUtilities.bold());
+                namePaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_CHAT_LIST)); // MurkaGram
             }
             namePaint.setTextSize(dp(16));
             if (encryptedChat != null) {

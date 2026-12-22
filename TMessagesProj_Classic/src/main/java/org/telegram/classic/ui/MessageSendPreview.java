@@ -1134,6 +1134,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         if (Build.VERSION.SDK_INT >= 28) {
             params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+        AndroidUtilities.murkaKeepMaxRefreshRate(params); // MurkaGram: this window asks for the top refresh rate itself
         window.setAttributes(params);
 
         windowView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_VISIBLE);

@@ -279,7 +279,7 @@ public class BoostViaGiftsBottomSheet extends BottomSheetWithRecyclerListView im
                 return;
             } else if (selectedBoostType == BoostTypeCell.TYPE_STARS) {
                 Activity activity = AndroidUtilities.findActivity(getContext());
-                if (activity == null) activity = LaunchActivity.instance;
+                if (activity == null) activity = org.telegram.messenger.UiEdition.activity();
                 if (activity == null || activity.isFinishing()) return;
 
                 final TL_stars.TL_starsGiveawayOption option = getSelectedStarsOption();

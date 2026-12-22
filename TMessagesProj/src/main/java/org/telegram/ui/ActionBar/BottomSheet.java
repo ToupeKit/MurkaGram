@@ -1128,7 +1128,15 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
      * the rows dismissing it pour it back into the button. Without the button laid out, as a popup.
      */
     public void showSimpleMenu(View button, ItemOptions options) {
-        if (!(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) || !button.isLaidOut() || !container.isAttachedToWindow()) {
+        showSimpleMenu(button, options, false);
+    }
+
+    /**
+     * As {@link #showSimpleMenu(View, ItemOptions)}; with {@code down} the menu always grows down out of the button
+     * and rises over it only as far as it has to, staying on the screen.
+     */
+    public void showSimpleMenu(View button, ItemOptions options, boolean down) {
+        if (!(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) || !button.isAttachedToWindow() || button.getWidth() <= 0 || !container.isAttachedToWindow()) { // not isLaidOut(): reset when the sheet's screen comes back
             options.show();
             return;
         }
@@ -1140,6 +1148,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             simpleButtonMenuHost = new SimpleButtonMenuHost(overlay, simpleMenuGlass, resourcesProvider);
         }
         simpleButtonMenuHost.setButton(button);
+        simpleButtonMenuHost.setMenuDown(down);
         // without a popup window ItemOptions#dismiss only runs this
         options.setOnDismiss(() -> overlay.close(true));
         overlay.open(simpleButtonMenuHost, (ActionBarPopupWindow.ActionBarPopupWindowLayout) options.getLayout());
@@ -1329,7 +1338,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     public BottomSheet(Context context, boolean needFocus, EdgeToEdge edgeToEdge, Theme.ResourcesProvider resourcesProvider) {
         super(context, R.style.TransparentDialog);
-        this.resourcesProvider = resourcesProvider;
+        this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
         if (BuildConfig.DEBUG_PRIVATE_VERSION) {
             LeakDetector.getInstance().add(this);
         }
@@ -1677,6 +1686,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             params.height = ViewGroup.LayoutParams.MATCH_PARENT;
             // same as the activity window: SHORT_EDGES keeps the window out of a cutout on a long edge (e.g. top in landscape), so it ends up below the status bar
             AndroidUtilities.applyEdgeToEdgeLayoutParams(params);
+            AndroidUtilities.murkaKeepMaxRefreshRate(params); // MurkaGram: this window asks for the top refresh rate itself
             window.setAttributes(params);
         }
     }

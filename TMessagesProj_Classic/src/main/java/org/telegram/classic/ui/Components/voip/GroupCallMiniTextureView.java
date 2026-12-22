@@ -65,11 +65,11 @@ import org.telegram.classic.ui.Components.CrossOutDrawable;
 import org.telegram.classic.ui.Components.CubicBezierInterpolator;
 import org.telegram.classic.ui.Components.GroupCallFullscreenAdapter;
 import org.telegram.classic.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.classic.ui.Components.RLottieImageView;
 import org.telegram.classic.ui.Components.RecyclerListView;
 import org.telegram.classic.ui.GroupCallActivity;
-import org.webrtc.GlGenericDrawer;
+import org.telegram.messenger.voip.render.VoIPGlGenericDrawer; // MurkaGram: 13.4.6
 import org.webrtc.RendererCommon;
 
 import java.util.ArrayList;
@@ -193,7 +193,7 @@ public class GroupCallMiniTextureView extends FrameLayout implements GroupCallSt
         String videoOnPauseString = LocaleController.getString(R.string.VoipVideoOnPause);
         StaticLayout staticLayout = new StaticLayout(LocaleController.getString(R.string.VoipVideoScreenSharingTwoLines), textPaint, dp(400), Layout.Alignment.ALIGN_CENTER, 1.0f, 0, false);
         TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(call.chatId);
-        String text = LocaleController.formatPluralString("Participants", MessagesController.getInstance(currentAccount).groupCallVideoMaxParticipants);
+        String text = LocaleController.formatPluralString("Participants", MessagesController.getInstance(currentAccount).config.groupCallVideoMaxParticipants.get());
         StaticLayout noVideoLayout = new StaticLayout(LocaleController.formatString("VoipVideoNotAvailable", R.string.VoipVideoNotAvailable, text), textPaint, dp(400), Layout.Alignment.ALIGN_CENTER, 1.0f, 0, false);
         String sharingScreenString = LocaleController.getString(R.string.VoipVideoScreenSharing);
 
@@ -657,7 +657,7 @@ public class GroupCallMiniTextureView extends FrameLayout implements GroupCallSt
         }
     }
 
-    public void getRenderBufferBitmap(GlGenericDrawer.TextureCallback callback) {
+    public void getRenderBufferBitmap(VoIPGlGenericDrawer.TextureCallback callback) {
         textureView.renderer.getRenderBufferBitmap(callback);
     }
 

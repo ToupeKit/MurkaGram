@@ -420,6 +420,7 @@ public class EmojiColorPickerWindow extends PopupWindow {
     public void showAsDropDown(View anchor, int xoff, int yoff) {
         try {
             super.showAsDropDown(anchor, xoff, yoff);
+            AndroidUtilities.murkaKeepMaxRefreshRate(this); // MurkaGram: this window asks for the top refresh rate itself
             registerListener(anchor);
         } catch (Exception e) {
             FileLog.e(e);
@@ -441,6 +442,7 @@ public class EmojiColorPickerWindow extends PopupWindow {
     @Override
     public void showAtLocation(View parent, int gravity, int x, int y) {
         super.showAtLocation(parent, gravity, x, y);
+        AndroidUtilities.murkaKeepMaxRefreshRate(this); // MurkaGram: this window asks for the top refresh rate itself
         unregisterListener();
     }
 

@@ -213,7 +213,7 @@ import org.telegram.classic.ui.Components.voip.RTMPStreamPipOverlay;
 import org.telegram.classic.ui.Components.voip.VoIPTextureView;
 import org.telegram.classic.ui.Components.voip.VoIPToggleButton;
 import org.telegram.classic.ui.Stories.recorder.DominantColors;
-import org.webrtc.voiceengine.WebRtcAudioTrack;
+import org.telegram.messenger.voip.CallAudioDevice; // MurkaGram: 13.4.6
 
 import java.io.File;
 import java.util.ArrayList;
@@ -8631,7 +8631,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             if (videoCount > 0) {
                 videoGridDividerRow = rowsCount++;
             }
-            if (!visibleVideoParticipants.isEmpty() && canManageCall() && call.call.participants_count > accountInstance.getMessagesController().groupCallVideoMaxParticipants) {
+            if (!visibleVideoParticipants.isEmpty() && canManageCall() && call.call.participants_count > accountInstance.getMessagesController().config.groupCallVideoMaxParticipants.get()) {
                 videoNotAvailableRow = rowsCount++;
             }
             usersStartRow = rowsCount;
@@ -8962,9 +8962,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                     textView.setGravity(Gravity.CENTER_HORIZONTAL);
                     textView.setPadding(0, 0, 0, dp(10));
                     if (ChatObject.isChannelOrGiga(currentChat)) {
-                        textView.setText(formatString(R.string.VoipChannelVideoNotAvailableAdmin, LocaleController.formatPluralString("Participants", accountInstance.getMessagesController().groupCallVideoMaxParticipants)));
+                        textView.setText(formatString(R.string.VoipChannelVideoNotAvailableAdmin, LocaleController.formatPluralString("Participants", accountInstance.getMessagesController().config.groupCallVideoMaxParticipants.get())));
                     } else {
-                        textView.setText(formatString(R.string.VoipVideoNotAvailableAdmin, LocaleController.formatPluralString("Members", accountInstance.getMessagesController().groupCallVideoMaxParticipants)));
+                        textView.setText(formatString(R.string.VoipVideoNotAvailableAdmin, LocaleController.formatPluralString("Members", accountInstance.getMessagesController().config.groupCallVideoMaxParticipants.get())));
                     }
                     view = textView;
                     break;
@@ -9630,12 +9630,12 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         if (event.getAction() == KeyEvent.ACTION_DOWN && (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP || event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             if (VoIPService.getSharedInstance() != null) {
                 if (Build.VERSION.SDK_INT >= 32) {
-                    boolean oldValue = WebRtcAudioTrack.isSpeakerMuted();
+                    boolean oldValue = CallAudioDevice.isSpeakerMuted();
                     AudioManager am = (AudioManager) parentActivity.getSystemService(AUDIO_SERVICE);
                     int minVolume = am.getStreamMinVolume(AudioManager.STREAM_VOICE_CALL);
                     boolean mute = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) == minVolume && event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN;
-                    WebRtcAudioTrack.setSpeakerMute(mute);
-                    if (oldValue != WebRtcAudioTrack.isSpeakerMuted()) {
+                    CallAudioDevice.setSpeakerMute(mute);
+                    if (oldValue != CallAudioDevice.isSpeakerMuted()) {
                         getUndoView().showWithAction(0, mute ? UndoView.ACTION_VOIP_SOUND_MUTED : UndoView.ACTION_VOIP_SOUND_UNMUTED, null);
                     }
                 }
@@ -10275,6 +10275,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 if (Build.VERSION.SDK_INT >= 28) {
                     params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                 }
+                AndroidUtilities.murkaKeepMaxRefreshRate(params); // MurkaGram: this window asks for the top refresh rate itself
                 window.setAttributes(params);
             }
 

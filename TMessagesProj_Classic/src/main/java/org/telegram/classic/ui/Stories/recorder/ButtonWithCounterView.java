@@ -71,7 +71,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable {
         this.filled = filled;
         if (filled) {
             setBackground(Theme.createRoundRectDrawable(dp(radiusDp), Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider)));
-            text.setTypeface(AndroidUtilities.bold());
+            text.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
         } else {
             setBackground(null);
             text.setTypeface(null);
@@ -102,7 +102,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable {
         text.setCallback(this);
         text.setTextSize(dp(14));
         if (filled) {
-            text.setTypeface(AndroidUtilities.bold());
+            text.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
         }
         text.setGravity(Gravity.CENTER_HORIZONTAL);
 
@@ -116,7 +116,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable {
         countText.setAnimationProperties(.3f, 0, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
         countText.setCallback(this);
         countText.setTextSize(dp(12));
-        countText.setTypeface(AndroidUtilities.bold());
+        countText.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
         countText.setText("");
         countText.setGravity(Gravity.CENTER_HORIZONTAL);
 

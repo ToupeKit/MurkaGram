@@ -574,7 +574,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         } else {
             filtersSectionStart = filtersSectionEnd = -1;
         }
-        if (dialogFilters.size() < getMessagesController().dialogFiltersLimitPremium) {
+        if (dialogFilters.size() < getMessagesController().config.dialogFiltersLimitPremium.get()) {
             items.add(ItemInner.asButton(LocaleController.getString(R.string.CreateNewFilter)));
         }
         items.add(ItemInner.asShadow(null));
@@ -699,8 +699,8 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             } else if (item.viewType == VIEW_TYPE_BUTTON) {
                 final int count = getMessagesController().getDialogFilters().size();
                 if (
-                    count - 1 >= getMessagesController().dialogFiltersLimitDefault && !getUserConfig().isPremium() ||
-                    count >= getMessagesController().dialogFiltersLimitPremium
+                    count - 1 >= getMessagesController().config.dialogFiltersLimitDefault.get() && !getUserConfig().isPremium() ||
+                    count >= getMessagesController().config.dialogFiltersLimitPremium.get()
                 ) {
                     showDialog(new LimitReachedBottomSheet(this, context, LimitReachedBottomSheet.TYPE_FOLDERS, currentAccount, null));
                 } else {

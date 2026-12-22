@@ -304,6 +304,7 @@ public class CaptionContainerView extends FrameLayout {
 
                 if (!ignoreTextChange) {
                     AndroidUtilities.cancelRunOnUIThread(textChangeRunnable);
+                    textChangePending = true;
                     AndroidUtilities.runOnUIThread(textChangeRunnable, 1500);
                 }
                 ignoreTextChange = false;
@@ -357,8 +358,21 @@ public class CaptionContainerView extends FrameLayout {
         return 0;
     }
 
-    private final Runnable textChangeRunnable = () -> onTextChange();
+    private boolean textChangePending;
+    private final Runnable textChangeRunnable = () -> {
+        textChangePending = false;
+        onTextChange();
+    };
     protected void onTextChange() {}
+
+    // MurkaGram: typed text is reported 1.5 s later; reports it now if it still waits (before the photo is sent, switched or closed)
+    public void flushTextChange() {
+        if (!textChangePending) {
+            return;
+        }
+        AndroidUtilities.cancelRunOnUIThread(textChangeRunnable);
+        textChangeRunnable.run();
+    }
 
     public void invalidateBlur() {
         invalidate();

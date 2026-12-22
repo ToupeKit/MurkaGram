@@ -62,6 +62,8 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessageChatArguments;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UiEdition;
+import org.telegram.messenger.UiHost;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
@@ -281,7 +283,100 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         }
     }
 
-    private ChatActivity chatActivity;
+    // MurkaGram: dual UI. The chat the message is written for: the modern ChatActivity or the classic one
+    public interface Chat {
+        UiHost getHost();
+        long getDialogId();
+        long getDraftThreadId();
+        MessageObject getReplyMessage();
+        MessageObject getThreadMessage();
+        ChatActivity.ReplyQuote getReplyingQuote();
+        long getSendMonoForumPeerId();
+        SendMessageChatArguments getMessageChatSendParams();
+        TLRPC.User getCurrentUser();
+        boolean canScheduleMessage();
+        boolean isInScheduleMode();
+
+        // the input field, null if there is none
+        Input getInput();
+
+        interface Input {
+            void sendConvertedRichAsSimple(CharSequence simpleText, boolean notify, int scheduleDate, int scheduleRepeatPeriod);
+            void onRichEditorSent(boolean notify, int scheduleDate, int scheduleRepeatPeriod);
+            void applyConvertedSimpleDraft(CharSequence simple);
+            void setRichDraftPreview(TL_iv.RichMessage rich);
+        }
+    }
+
+    private static class ModernChat implements Chat {
+        private final ChatActivity chatActivity;
+
+        private ModernChat(ChatActivity chatActivity) {
+            this.chatActivity = chatActivity;
+        }
+
+        @Override
+        public UiHost getHost() {
+            return chatActivity;
+        }
+
+        @Override
+        public long getDialogId() {
+            return chatActivity.getDialogId();
+        }
+
+        @Override
+        public long getDraftThreadId() {
+            return chatActivity.getDraftThreadId();
+        }
+
+        @Override
+        public MessageObject getReplyMessage() {
+            return chatActivity.getReplyMessage();
+        }
+
+        @Override
+        public MessageObject getThreadMessage() {
+            return chatActivity.getThreadMessage();
+        }
+
+        @Override
+        public ChatActivity.ReplyQuote getReplyingQuote() {
+            return chatActivity.getReplyingQuote();
+        }
+
+        @Override
+        public long getSendMonoForumPeerId() {
+            return chatActivity.getSendMonoForumPeerId();
+        }
+
+        @Override
+        public SendMessageChatArguments getMessageChatSendParams() {
+            return chatActivity.getMessageChatSendParams();
+        }
+
+        @Override
+        public TLRPC.User getCurrentUser() {
+            return chatActivity.getCurrentUser();
+        }
+
+        @Override
+        public boolean canScheduleMessage() {
+            return chatActivity.canScheduleMessage();
+        }
+
+        @Override
+        public boolean isInScheduleMode() {
+            return chatActivity.isInScheduleMode();
+        }
+
+        @Override
+        public Input getInput() {
+            return chatActivity.getChatActivityEnterView();
+        }
+    }
+
+    private Chat chatActivity;
     private Runnable onSentCallback;
     private Runnable onClearedCallback;
     private boolean sent;
@@ -289,8 +384,33 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     private ArrayList<Button> premiumButtons = new ArrayList<>();
 
     public RichEditor setChatActivity(ChatActivity chatActivity) {
-        this.chatActivity = chatActivity;
+        this.chatActivity = chatActivity != null ? new ModernChat(chatActivity) : null; // MurkaGram: dual UI
         return this;
+    }
+
+    // MurkaGram: dual UI
+    public RichEditor setChat(Chat chat) {
+        this.chatActivity = chat;
+        return this;
+    }
+
+    // MurkaGram: dual UI. The editor alone in MurkaHostActivity is destroyed later than the classic chat is resumed,
+    // so what was written goes to the chat now
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (!UiEdition.isClassic() || listView == null || persistedDraftOnEnd) {
+            return;
+        }
+        persistDraft();
+        if (getParentActivity() != null && getParentActivity().isFinishing()) {
+            persistedDraftOnEnd = true;
+            if (pendingSend != null) {
+                final Runnable send = pendingSend;
+                pendingSend = null;
+                AndroidUtilities.runOnUIThread(send);
+            }
+        }
     }
 
     public RichEditor setOnCleared(Runnable onClearedCallback) {
@@ -1996,7 +2116,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         if (listView.hasPendingUploads()) return;
         if (!listView.isWithinLimits()) { updateSendButtonEnabled(); return; }
         if (!MessagesController.getInstance(currentAccount).richEditorAllowed()) {
-            final ChatActivityEnterView enterView = chatActivity.getChatActivityEnterView();
+            final Chat.Input enterView = chatActivity.getInput();
             if (enterView == null) return;
             sent = true;
             if (onSentCallback != null) {
@@ -2030,7 +2150,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
                     sendDocs,
                     sendUsers,
                     false,
-                    chatActivity
+                    chatActivity.getHost()
                 );
             } else {
                 SendMessagesHelper.prepareSendingArticle(
@@ -2058,7 +2178,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
             onSentCallback.run();
         }
         if (editing == null) {
-            final ChatActivityEnterView enterView = chatActivity.getChatActivityEnterView();
+            final Chat.Input enterView = chatActivity.getInput();
             if (enterView != null) {
                 enterView.onRichEditorSent(notify, scheduleDate, scheduleRepeatPeriod);
             }
@@ -2205,7 +2325,7 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         if (rich == null && onClearedCallback != null) {
             onClearedCallback.run();
         }
-        final ChatActivityEnterView enterView = chatActivity.getChatActivityEnterView();
+        final Chat.Input enterView = chatActivity.getInput();
         if (rich != null && !sent && listView.isSimpleConvertible() && enterView != null) {
             enterView.applyConvertedSimpleDraft(listView.toSimpleMessage());
             return true;

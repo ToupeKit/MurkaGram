@@ -973,7 +973,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         int left;
         if (index == questionRow) {
             if (todo) {
-                max = getMessagesController().todoTitleLengthMax;
+                max = getMessagesController().config.todoTitleLengthMax.get();
             } else {
                 max = MAX_QUESTION_LENGTH;
             }
@@ -984,7 +984,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         } else if (index >= answerStartRow && index < answerStartRow + answersCount) {
             index -= answerStartRow;
             if (todo) {
-                max = getMessagesController().todoItemLengthMax;
+                max = getMessagesController().config.todoItemLengthMax.get();
             } else {
                 max = MAX_ANSWER_LENGTH;
             }
@@ -2129,7 +2129,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
     private int getAnswersMaxCount() {
         if (todo) {
-            return getMessagesController().todoItemsMax;
+            return getMessagesController().config.todoItemsMax.get();
         } else {
             return getMessagesController().config.pollAnswersMax.get(); // MurkaGram: core-13
         }

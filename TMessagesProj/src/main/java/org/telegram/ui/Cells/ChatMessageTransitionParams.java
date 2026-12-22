@@ -19,6 +19,7 @@ import android.text.TextUtils;
 
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
+import org.telegram.messenger.RichMessageHost;
 import org.telegram.messenger.RichMessageLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
@@ -28,12 +29,33 @@ import org.telegram.ui.Components.EmptyStubSpan;
 import java.util.ArrayList;
 import java.util.HashSet;
 
-public class ChatMessageTransitionParams {
+public class ChatMessageTransitionParams implements RichMessageHost.Transition {
 
     private final ChatMessageCell cell;
 
     public ChatMessageTransitionParams(ChatMessageCell cell) {
         this.cell = cell;
+    }
+
+    // MurkaGram: dual UI, RichMessageHost.Transition
+    @Override
+    public float getChangeProgress() {
+        return animateChangeProgress;
+    }
+
+    @Override
+    public boolean isBackgroundBoundsAnimating() {
+        return animateBackgroundBoundsInner;
+    }
+
+    @Override
+    public float getDeltaTop() {
+        return deltaTop;
+    }
+
+    @Override
+    public float getDeltaBottom() {
+        return deltaBottom;
     }
 
     public float lastDrawingImageX, lastDrawingImageY, lastDrawingImageW, lastDrawingImageH;
@@ -659,9 +681,11 @@ public class ChatMessageTransitionParams {
             String oldCaption = lastDrawingCaptionLayout == null ? null : lastDrawingCaptionLayout.text.toString();
             String currentCaption = cell.captionLayout == null ? null : cell.captionLayout.text.toString();
             if (
-                (lastDrawingSideMenuEnabled != cell.isSideMenuEnabled || lastDrawingSummarized != summarized) && (cell.captionLayout == null ? 0 : cell.captionLayout.textWidth) != (lastDrawingCaptionLayout == null ? 0 : lastDrawingCaptionLayout.textWidth) ||
-                (currentCaption == null) != (oldCaption == null) ||
-                (oldCaption != null && !oldCaption.equals(currentCaption))
+                !cell.isTranscriptionAnimating() && (
+                    (lastDrawingSideMenuEnabled != cell.isSideMenuEnabled || lastDrawingSummarized != summarized) && (cell.captionLayout == null ? 0 : cell.captionLayout.textWidth) != (lastDrawingCaptionLayout == null ? 0 : lastDrawingCaptionLayout.textWidth) ||
+                    (currentCaption == null) != (oldCaption == null) ||
+                    (oldCaption != null && !oldCaption.equals(currentCaption))
+                )
             ) {
                 animateReplaceCaptionLayout = true;
                 animateOutCaptionLayout = lastDrawingCaptionLayout;
@@ -675,7 +699,7 @@ public class ChatMessageTransitionParams {
                 changed = true;
             } else {
                 cell.updateCaptionLayout();
-                if (lastDrawingCaptionX != cell.captionX || lastDrawingCaptionY != cell.captionY) {
+                if (!cell.isTranscriptionAnimating() && lastDrawingCaptionLayout != null && (lastDrawingCaptionX != cell.captionX || lastDrawingCaptionY != cell.captionY)) {
                     moveCaption = true;
                     captionFromX = lastDrawingCaptionX;
                     captionFromY = lastDrawingCaptionY;

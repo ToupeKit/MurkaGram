@@ -55,7 +55,7 @@ import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.classic.ui.ActionBar.Theme;
 import org.telegram.classic.ui.ActionBar.ThemeColors;
 import org.telegram.classic.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.classic.ui.Components.RadioButton;
 import org.telegram.classic.ui.Components.RecyclerListView;
 import org.telegram.classic.ui.ThemeActivity;

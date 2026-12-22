@@ -39,7 +39,7 @@ import org.telegram.classic.ui.ActionBar.Theme;
 import org.telegram.classic.ui.Components.BackupImageView;
 import org.telegram.classic.ui.Components.CheckBox;
 import org.telegram.classic.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.classic.ui.WallpapersListActivity;
 
 public class WallpaperCell extends FrameLayout {
@@ -141,7 +141,7 @@ public class WallpaperCell extends FrameLayout {
                         } else {
                             imageView.getImageReceiver().setGradientBitmap(motionBackgroundDrawable.getBitmap());
                         }
-                        patternColor = MotionBackgroundDrawable.getPatternColor(wallPaper.settings.background_color, wallPaper.settings.second_background_color, wallPaper.settings.third_background_color, wallPaper.settings.fourth_background_color);
+                        patternColor = MotionBackgroundDrawable.getPreviewPatternColor(wallPaper.settings.background_color, wallPaper.settings.second_background_color, wallPaper.settings.third_background_color, wallPaper.settings.fourth_background_color);
                     } else {
                         imageView.setBackgroundColor(Theme.getWallpaperColor(wallPaper.settings.background_color));
                         patternColor = AndroidUtilities.getPatternColor(wallPaper.settings.background_color);
@@ -176,7 +176,7 @@ public class WallpaperCell extends FrameLayout {
                         } else {
                             imageView.getImageReceiver().setGradientBitmap(motionBackgroundDrawable.getBitmap());
                         }
-                        patternColor = MotionBackgroundDrawable.getPatternColor(wallPaper.color, wallPaper.gradientColor1, wallPaper.gradientColor2, wallPaper.gradientColor3);
+                        patternColor = MotionBackgroundDrawable.getPreviewPatternColor(wallPaper.color, wallPaper.gradientColor1, wallPaper.gradientColor2, wallPaper.gradientColor3);
                     } else {
                         patternColor = AndroidUtilities.getPatternColor(wallPaper.color);
                     }

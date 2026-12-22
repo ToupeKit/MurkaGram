@@ -2894,7 +2894,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
                 Weather.State weather = Weather.getCached();
                 Button[] btn = new Button[] { null };
                 CharSequence text = Emoji.replaceEmoji((weather == null ? "🌤" : weather.getEmoji()) + " " + (weather == null ? (Weather.isDefaultCelsius() ? "24°C" : "72°F") : weather.getTemperature()), textPaint.getFontMetricsInt(), false);
-                if (MessagesController.getInstance(currentAccount).storyWeatherPreload && PermissionRequest.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION) && weather == null) {
+                if (MessagesController.getInstance(currentAccount).config.storyWeatherPreload.get() && PermissionRequest.hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION) && weather == null) {
                     text = new SpannableStringBuilder("___");
                     ((SpannableStringBuilder) text).setSpan(new LoadingSpan(this, dp(68)), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     btn[0] = new Button(this, WIDGET_WEATHER, text);

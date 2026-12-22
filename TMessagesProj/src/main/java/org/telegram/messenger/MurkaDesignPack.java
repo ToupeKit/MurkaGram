@@ -864,7 +864,7 @@ public class MurkaDesignPack {
     }
 
     static String restartState() { // MurkaGram: dual UI, widened for the classic UI
-        return MurkaConfig.md3Design + "|" + MurkaConfig.md3Switches + "|" + MurkaConfig.fontMode + "|" + MurkaConfig.customFontPath
+        return MurkaConfig.md3Design + "|" + MurkaConfig.md3Switches + "|" + MurkaConfig.fontMode + "|" + MurkaConfig.customFontPath + "|" + MurkaConfig.boldDisabled
                 + "|" + MurkaConfig.emojiMode + "|" + MurkaConfig.customEmojiPath
                 + "|" + MurkaConfig.classicHeader // MurkaGram: «Классическая шапка» — с перезапуском
                 + "|" + UiEdition.next(); // MurkaGram: dual UI, the interface edition — с перезапуском

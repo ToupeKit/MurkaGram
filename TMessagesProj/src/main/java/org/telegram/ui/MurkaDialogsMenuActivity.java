@@ -45,7 +45,7 @@ public class MurkaDialogsMenuActivity extends UniversalFragment {
     }
 
     private void load() {
-        enabled = MurkaConfig.getDialogsMenuItems(UserConfig.getInstance(currentAccount).showCallsTab);
+        enabled = MurkaConfig.getDialogsMenuItems(org.telegram.messenger.MessagesController.getInstance(currentAccount).callsTabShown());
         order = MurkaConfig.getDialogsMenuOrder();
     }
 

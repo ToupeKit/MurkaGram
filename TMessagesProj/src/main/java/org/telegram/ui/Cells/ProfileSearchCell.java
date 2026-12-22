@@ -68,6 +68,7 @@ import org.telegram.ui.Components.Forum.ForumUtilities;
 import org.telegram.ui.Components.PhotoBubbleClip;
 import org.telegram.ui.Components.Premium.PremiumGradient;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.ScamDrawable;
 import org.telegram.ui.Components.Text;
 import org.telegram.ui.FilterCreateActivity;
 import org.telegram.ui.NotificationsSettingsActivity;
@@ -129,6 +130,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
 
     private boolean drawCheck;
     private boolean drawPremium;
+    private boolean drawSpam;
 
     private boolean showPremiumBlocked;
     private final AnimatedFloat premiumBlockedT = new AnimatedFloat(this, 0, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -265,7 +267,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
     public void setOpenBotButton(boolean show) {
         if (openBot == show) return;
         if (openButtonText == null) {
-            openButtonText = new Text(getString(R.string.BotOpen), 14, AndroidUtilities.bold());
+            openButtonText = new Text(getString(R.string.BotOpen), 14, AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
         }
         final int buttonWidth = show ? (int) openButtonText.getCurrentWidth() + dp(15 + 15) : 0;
         setPadding(LocaleController.isRTL ? buttonWidth : 0, 0, LocaleController.isRTL ? 0 : buttonWidth, 0);
@@ -433,6 +435,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         drawNameLock = false;
         drawCheck = false;
         drawPremium = false;
+        drawSpam = false;
 
         if (encryptedChat != null) {
             drawNameLock = true;
@@ -469,9 +472,13 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
                 nameLeft = dp(11);
             }
             nameLockTop = dp(21);
-            drawCheck = user.verified;
-            drawPremium = !savedMessages && MessagesController.getInstance(currentAccount).isPremiumUser(user);
+            drawSpam = isSpamMarked(user);
+            drawCheck = !drawSpam && user.verified;
+            drawPremium = !drawSpam && !savedMessages && MessagesController.getInstance(currentAccount).isPremiumUser(user);
             updateStatus(drawCheck, user, null, false);
+            if (drawSpam) {
+                Theme.dialogs_spamDrawable.checkText();
+            }
         } else if (contact != null) {
             dialog_id = 0;
             if (!LocaleController.isRTL) {
@@ -545,7 +552,7 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         if (customPaints) {
             if (namePaint == null) {
                 namePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                namePaint.setTypeface(AndroidUtilities.bold());
+                namePaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_CHAT_LIST)); // MurkaGram
             }
             namePaint.setTextSize(dp(callCellStyle ? 15 : 16));
             if (encryptedChat != null) {
@@ -640,6 +647,13 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
                 nameLeft += w;
             } else {
                 nameWidth -= w;
+            }
+        }
+        if (drawSpam) {
+            final int w = dp(6) + Theme.dialogs_spamDrawable.getIntrinsicWidth();
+            nameWidth -= w;
+            if (LocaleController.isRTL) {
+                nameLeft += w;
             }
         }
 
@@ -800,9 +814,17 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         }
     }
 
+    // a private chat the server marked as spam: the SPAM badge replaces the verified mark, premium star and emoji status
+    private boolean isSpamMarked(TLRPC.User user) {
+        return user != null && encryptedChat == null && !savedMessages && MessagesController.getInstance(currentAccount).isDialogSpam(user.id);
+    }
+
     public void updateStatus(boolean verified, TLRPC.User user, TLRPC.Chat chat, boolean animated) {
         statusDrawable.center = LocaleController.isRTL;
-        if (allowEmojiStatus && verified) {
+        if (isSpamMarked(user)) {
+            statusDrawable.set((Drawable) null, animated);
+            statusDrawable.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
+        } else if (allowEmojiStatus && verified) {
             statusDrawable.set(new CombinedDrawable(Theme.dialogs_verifiedDrawable, Theme.dialogs_verifiedCheckDrawable, 0, 0), animated);
             statusDrawable.setColor(null);
         } else if (allowEmojiStatus && user != null && !savedMessages && DialogObject.getEmojiStatusDocumentId(user.emoji_status) != 0) {
@@ -1026,6 +1048,22 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
                 int by = (int) (nameTop + (nameLayout.getHeight() - bh) / 2f);
                 murkaBadges.setBounds(bx, by, bx + bw, by + bh);
                 murkaBadges.draw(canvas);
+            }
+
+            if (drawSpam) {
+                final ScamDrawable spamDrawable = Theme.dialogs_spamDrawable;
+                if (LocaleController.isRTL) {
+                    if (nameLayout.getLineLeft(0) == 0) {
+                        x = nameLeft - dp(6) - spamDrawable.getIntrinsicWidth();
+                    } else {
+                        float w = nameLayout.getLineWidth(0);
+                        x = (int) (nameLeft + nameWidth - Math.ceil(w) - dp(6) - spamDrawable.getIntrinsicWidth());
+                    }
+                } else {
+                    x = (int) (nameLeft + nameLayout.getLineRight(0) + dp(6));
+                }
+                setDrawableBounds(spamDrawable, x, nameTop + (nameLayout.getHeight() - spamDrawable.getIntrinsicHeight()) / 2f);
+                spamDrawable.draw(canvas);
             }
         }
 

@@ -16,6 +16,7 @@ import android.text.TextPaint;
 import android.text.style.MetricAffectingSpan;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.MurkaConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -92,9 +93,9 @@ public class TextStyleSpan extends MetricAffectingSpan {
             if ((flags & FLAG_STYLE_MONO) != 0 || (flags & FLAG_STYLE_CODE) != 0) {
                 return Typeface.MONOSPACE;
             } else if ((flags & FLAG_STYLE_BOLD) != 0 && (flags & FLAG_STYLE_ITALIC) != 0) {
-                return AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM_ITALIC);
+                return AndroidUtilities.boldItalic(AndroidUtilities.BOLD_MESSAGES); // MurkaGram: «Жирный текст»
             } else if ((flags & FLAG_STYLE_BOLD) != 0) {
-                return AndroidUtilities.bold();
+                return MurkaConfig.isBoldEnabled(AndroidUtilities.BOLD_MESSAGES) ? AndroidUtilities.murkaRealBold() : null; // MurkaGram: «Жирный текст»
             } else if ((flags & FLAG_STYLE_ITALIC) != 0) {
                 return AndroidUtilities.getTypeface("fonts/ritalic.ttf");
             } else {
@@ -172,15 +173,16 @@ public class TextStyleSpan extends MetricAffectingSpan {
     }
 
     public boolean isBold() {
-        return style.getTypeface() == AndroidUtilities.bold();
+        // MurkaGram: по флагам, при выключенном «Жирном тексте» шрифт обычный
+        return !style.header && (style.flags & (FLAG_STYLE_BOLD | FLAG_STYLE_ITALIC | FLAG_STYLE_MONO | FLAG_STYLE_CODE)) == FLAG_STYLE_BOLD;
     }
 
     public boolean isItalic() {
-        return style.getTypeface() == AndroidUtilities.getTypeface("fonts/ritalic.ttf");
+        return !style.header && (style.flags & (FLAG_STYLE_BOLD | FLAG_STYLE_ITALIC | FLAG_STYLE_MONO | FLAG_STYLE_CODE)) == FLAG_STYLE_ITALIC; // MurkaGram
     }
 
     public boolean isBoldItalic() {
-        return style.getTypeface() == AndroidUtilities.getTypeface("fonts/rmediumitalic.ttf");
+        return !style.header && (style.flags & (FLAG_STYLE_BOLD | FLAG_STYLE_ITALIC | FLAG_STYLE_MONO | FLAG_STYLE_CODE)) == (FLAG_STYLE_BOLD | FLAG_STYLE_ITALIC); // MurkaGram
     }
 
     private void applySubSuper(TextPaint p) {

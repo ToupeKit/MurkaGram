@@ -97,6 +97,8 @@ public class SimpleTextView extends View implements Drawable.Callback {
     private int lastWidth;
 
     private int offsetX;
+    /** The layout's own shift of a centered line (an RTL line starts at its right), offsetX is where the text is seen. */
+    private int layoutOffsetX;
     private int offsetY;
     private int textWidth;
     private int totalWidth;
@@ -346,8 +348,10 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 textHeight = layout.getLineBottom(0);
             }
 
+            layoutOffsetX = 0;
             if ((gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL) {
-                offsetX = (width - textWidth) / 2 - (int) layout.getLineLeft(0);
+                offsetX = (width - textWidth) / 2;
+                layoutOffsetX = -(int) layout.getLineLeft(0);
             } else if ((gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT) {
                 if (firstLineLayout != null) {
                     offsetX = -(int) firstLineLayout.getLineLeft(0);
@@ -987,7 +991,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
         if (replacedDrawable != null && replacedText != null) {
             int x = (int) (-scrollingOffset + replacingDrawableTextOffset);
             if ((gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL) {
-                x += offsetX;
+                x += offsetX + layoutOffsetX;
             }
             int y;
             if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
@@ -1117,10 +1121,10 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 wrapBackgroundDrawable.setBounds(x, 0, x + w, getMeasuredHeight());
                 wrapBackgroundDrawable.draw(canvas);
             }
-            if (offsetX + textOffsetX != 0 || offsetY != 0 || scrollingOffset != 0) {
+            if (offsetX + layoutOffsetX + textOffsetX != 0 || offsetY != 0 || scrollingOffset != 0) {
                 canvas.save();
-                canvas.translate(offsetX + textOffsetX - scrollingOffset, offsetY);
-                layoutX += offsetX + textOffsetX - scrollingOffset;
+                canvas.translate(offsetX + layoutOffsetX + textOffsetX - scrollingOffset, offsetY);
+                layoutX += offsetX + layoutOffsetX + textOffsetX - scrollingOffset;
                 layoutY += offsetY;
             }
             drawLayout(canvas);
@@ -1154,7 +1158,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 canvas.translate(nextScrollX, 0);
                 drawLayout(canvas);
             }
-            if (offsetX + textOffsetX != 0 || offsetY != 0 || scrollingOffset != 0) {
+            if (offsetX + layoutOffsetX + textOffsetX != 0 || offsetY != 0 || scrollingOffset != 0) {
                 canvas.restore();
             }
             if (rightDrawable != null && !rightDrawableHidden && rightDrawableScale > 0 && !rightDrawableOutside && rightDrawableInside) {
@@ -1302,6 +1306,17 @@ public class SimpleTextView extends View implements Drawable.Callback {
 
     public int getMaxTextWidth() {
         return getMeasuredWidth() - (rightDrawableOutside && rightDrawable != null ? rightDrawable.getIntrinsicWidth() + drawablePadding : 0) - (rightDrawableOutside && rightDrawable2 != null ? rightDrawable2.getIntrinsicWidth() + drawablePadding : 0) - (rightDrawableOutside && murkaBadgesDrawable != null ? murkaBadgesDrawable.getIntrinsicWidth() + drawablePadding : 0); // MurkaGram: + бейджики
+    }
+
+    // MurkaGram: ширина для центрирования имени в шапке профиля. По центру (под аватаркой) стоит имя со статусом, как в exteraGram,
+    // а бейджики висят справа; если справа им не хватает места, имя сдвигается влево ровно на недостающее
+    public float getMurkaCenterWidth(float maxWidth) {
+        final float full = Math.min(getExactWidth(), maxWidth);
+        if (murkaBadgesDrawable == null) {
+            return full;
+        }
+        final float own = full - (int) (murkaBadgesDrawable.getIntrinsicWidth() * rightDrawableScale) - drawablePadding;
+        return Math.min(full, Math.max(own, 2 * full - maxWidth));
     }
 
     public float getExactWidth() {

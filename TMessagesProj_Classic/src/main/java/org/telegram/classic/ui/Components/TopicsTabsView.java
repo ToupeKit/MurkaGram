@@ -1069,7 +1069,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
             textView.setTextColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider), Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), selectT));
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
             textView.setGravity(Gravity.CENTER);
-            textView.setTypeface(AndroidUtilities.bold());
+            textView.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
             textView.setMaxLines(3);
             textView.setEllipsize(TextUtils.TruncateAt.END);
             layout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 4, 0, 4, 0));
@@ -1502,7 +1502,7 @@ public class TopicsTabsView extends FrameLayout implements NotificationCenter.No
 
             textView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.66f);
-            textView.setTypeface(AndroidUtilities.bold());
+            textView.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
             addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 12, 0, 12, 0));
             ScaleStateListAnimator.apply(textView);
 

@@ -49,7 +49,7 @@ import org.telegram.classic.ui.Components.LayoutHelper;
 import org.telegram.classic.ui.LaunchActivity;
 import org.telegram.classic.ui.VoIPFragment;
 import org.webrtc.RendererCommon;
-import org.webrtc.TextureViewRenderer;
+import org.telegram.messenger.voip.render.TextureViewRenderer; // MurkaGram: 13.4.6
 
 public class VoIPPiPView implements VoIPService.StateListener, IPipSourceDelegate, NotificationCenter.NotificationCenterDelegate {
 

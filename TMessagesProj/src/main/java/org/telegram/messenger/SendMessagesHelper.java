@@ -3637,7 +3637,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         });
     }
 
-    public int editRichMessage(MessageObject messageObject, TL_iv.RichMessage rich, ArrayList<TLRPC.InputUser> users, final BaseFragment fragment, boolean onlyCheckbox) {
+    public int editRichMessage(MessageObject messageObject, TL_iv.RichMessage rich, ArrayList<TLRPC.InputUser> users, final UiHost fragment, boolean onlyCheckbox) { // MurkaGram: dual UI
         if (messageObject == null || rich == null || messageObject.messageOwner == null) {
             return 0;
         }
@@ -3692,7 +3692,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
     }
 
-    private int sendEditRichMessageRequest(final TLRPC.TL_messages_editMessage req, final MessageObject messageObject, final BaseFragment fragment, final boolean onlyCheckbox) {
+    private int sendEditRichMessageRequest(final TLRPC.TL_messages_editMessage req, final MessageObject messageObject, final UiHost fragment, final boolean onlyCheckbox) { // MurkaGram: dual UI
         final int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
             if (error == null) {
                 if (onlyCheckbox && messageObject != null) {
@@ -3704,8 +3704,10 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
             } else {
                 AndroidUtilities.runOnUIThread(() -> onRichEditFinished(messageObject, true));
-                if (fragment != null) {
-                    AndroidUtilities.runOnUIThread(() -> AlertsCreator.processError(currentAccount, error, fragment, req));
+                if (fragment instanceof BaseFragment) {
+                    AndroidUtilities.runOnUIThread(() -> AlertsCreator.processError(currentAccount, error, (BaseFragment) fragment, req));
+                } else if (fragment != null && error.text != null && !"MESSAGE_NOT_MODIFIED".equals(error.text)) { // MurkaGram: dual UI
+                    AndroidUtilities.runOnUIThread(() -> UiEdition.bridge().showErrorBulletin(fragment, LocaleController.getString(R.string.EditMessageError)));
                 }
             }
         });
@@ -5093,7 +5095,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 newMsg.reply_to.flags |= 16;
                 newMsg.reply_to.reply_to_msg_id = replyToMsg.getId();
-                if (replyToTopMsg != null && (replyToTopMsg != replyToMsg || ephemeralReceiverBotId != 0) && replyToTopMsg.getId() != 1) {
+                // bot forums need top_msg_id even for messages sent straight into the topic, or the server drops them into "All"
+                final boolean botForumTopic = replyToTopMsg != null && replyToTopMsg == replyToMsg && replyToTopMsg.isTopicMainMessage && BotForumHelper.isBotForum(currentAccount, peer);
+                if (replyToTopMsg != null && (replyToTopMsg != replyToMsg || ephemeralReceiverBotId != 0 || botForumTopic) && replyToTopMsg.getId() != 1) {
                     newMsg.reply_to.reply_to_top_id = replyToTopMsg.getId();
                     newMsg.reply_to.flags |= 2;
                     if (replyToTopMsg.isTopicMainMessage) {
@@ -9060,7 +9064,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 if (MessageObject.isNewGifDocument(sentMedia.document)) {
                     boolean save;
                     if (MessageObject.isDocumentHasAttachedStickers(sentMedia.document)) {
-                        save = getMessagesController().saveGifsWithStickers;
+                        save = getMessagesController().config.saveGifsWithStickers.get();
                     } else {
                         save = true;
                     }
@@ -9819,7 +9823,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         accountInstance.getSendMessagesHelper().sendMessage(params);
     }
 
-    public static void prepareEditingArticle(AccountInstance accountInstance, MessageObject editingMessageObject, ArrayList<TL_iv.PageBlock> blocks, ArrayList<TLRPC.Photo> photos, ArrayList<TLRPC.Document> documents, ArrayList<TLRPC.InputUser> users, boolean rtl, BaseFragment fragment) {
+    public static void prepareEditingArticle(AccountInstance accountInstance, MessageObject editingMessageObject, ArrayList<TL_iv.PageBlock> blocks, ArrayList<TLRPC.Photo> photos, ArrayList<TLRPC.Document> documents, ArrayList<TLRPC.InputUser> users, boolean rtl, UiHost fragment) { // MurkaGram: dual UI
         if (editingMessageObject == null || blocks == null || blocks.isEmpty()) {
             return;
         }
@@ -10308,6 +10312,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         }
                     }
                 } else if (result.content != null) {
+                    if (!ImageLoader.isHttpUrl(result.content.url)) {
+                        return;
+                    }
                     String ext = ImageLoader.getHttpUrlExtension(result.content.url, null);
                     if (TextUtils.isEmpty(ext)) {
                         ext = FileLoader.getExtensionByMimeType(result.content.mime_type);

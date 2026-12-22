@@ -54,6 +54,7 @@ import org.telegram.classic.ui.ActionBar.BottomSheet;
 import org.telegram.classic.ui.ActionBar.Theme;
 import org.telegram.classic.ui.Components.AlertsCreator;
 import org.telegram.classic.ui.Components.BulletinFactory;
+import org.telegram.classic.ui.Components.CubicBezierInterpolator;
 import org.telegram.classic.ui.Components.LayoutHelper;
 import org.telegram.classic.ui.Components.LinkPath;
 import org.telegram.classic.ui.Components.LinkSpanDrawable;
@@ -61,7 +62,6 @@ import org.telegram.classic.ui.Components.LoadingDrawable;
 import org.telegram.classic.ui.Components.StaticLayoutEx;
 import org.telegram.ui.Components.URLSpanNoUnderline;
 
-import java.util.concurrent.atomic.AtomicReference;
 
 public class AboutLinkCell extends FrameLayout {
 
@@ -543,38 +543,6 @@ public class AboutLinkCell extends FrameLayout {
     private static final int COLLAPSED_HEIGHT = AndroidUtilities.dp(8 + 20 * 3 + 8);
     private static final int MAX_OPEN_HEIGHT = COLLAPSED_HEIGHT;// + AndroidUtilities.dp(20);
 
-    public class SpringInterpolator {
-        public float tension;
-        public float friction;
-        public SpringInterpolator(float tension, float friction) {
-            this.tension = tension;
-            this.friction = friction;
-        }
-
-        private final float mass = 1f;
-        private float position = 0, velocity = 0;
-        public float getValue(float deltaTime) {
-            deltaTime = Math.min(deltaTime, 250);
-            final float MAX_DELTA_TIME = 18;
-            while (deltaTime > 0) {
-                final float step = Math.min(deltaTime, MAX_DELTA_TIME);
-                step(step);
-                deltaTime -= step;
-            }
-            return position;
-        }
-
-        private void step(float delta) {
-            final float acceleration = (
-                -tension * 0.000001f * (position - 1f) + // spring force
-                -friction * 0.001f * velocity // damping force
-            ) / mass; // pt/ms^2
-
-            velocity = velocity + acceleration * delta; // pt/ms
-            position = position + velocity * delta;
-        }
-    }
-
     private float expandT = 0f;
     private float rawCollapseT = 0f;
     private ValueAnimator collapseAnimator;
@@ -600,15 +568,13 @@ public class AboutLinkCell extends FrameLayout {
 //            float speedMultiplier = Math.min(Math.max(dHeight / AndroidUtilities.dp(76), 0.5f), 2f);
 
             collapseAnimator = ValueAnimator.ofFloat(0, 1);
-            final float duration = Math.abs(fromValue - toValue) * 1250 * 2f;
-            final SpringInterpolator spring = new SpringInterpolator(380f, 20.17f);
-            final AtomicReference<Float> lastValue = new AtomicReference<>(fromValue);
+            // MurkaGram: стоковая «пружина» проходила почти весь путь за ~100 мс с перелётом 12% — раскрытие выглядело рывком.
+            // Плавная кривая без перелёта, длительность по высоте; строки ниже едут вместе с ячейкой (высота меняется каждый кадр).
+            final long duration = (long) Math.max(320, Math.min(560, 280 + dHeight / AndroidUtilities.density * 0.9f));
+            collapseAnimator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
             collapseAnimator.addUpdateListener(a -> {
-                float now = (float) a.getAnimatedValue();
-                float deltaTime = (now - lastValue.getAndSet(now)) * 1000 * 8f;
-
                 rawCollapseT = AndroidUtilities.lerp(fromValue, toValue, (float) a.getAnimatedValue());
-                expandT = AndroidUtilities.lerp(fromValue, toValue, spring.getValue(deltaTime));
+                expandT = AndroidUtilities.lerp(fromValue, toValue, (float) a.getAnimatedValue());
                 if (expandT > 0.8f && container.getBackground() == null) {
                     container.setBackground(rippleBackground);
                 }
@@ -621,7 +587,12 @@ public class AboutLinkCell extends FrameLayout {
             collapseAnimator.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
-                    didResizeEnd();
+                    // MurkaGram: последний кадр высоты ещё не разложен — закончить после layout, иначе список дёрнется
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (collapseAnimator == null || !collapseAnimator.isRunning()) {
+                            didResizeEnd();
+                        }
+                    });
                     if (container.getBackground() == null) {
                         container.setBackground(rippleBackground);
                     }
@@ -633,7 +604,7 @@ public class AboutLinkCell extends FrameLayout {
                     didResizeStart();
                 }
             });
-            collapseAnimator.setDuration((long) duration);
+            collapseAnimator.setDuration(duration);
             collapseAnimator.start();
         } else {
             expandT = toValue;

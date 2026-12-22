@@ -841,6 +841,7 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
             if (Build.VERSION.SDK_INT >= 28) {
                 params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             }
+            AndroidUtilities.murkaKeepMaxRefreshRate(params); // MurkaGram: this window asks for the top refresh rate itself
             getWindow().setAttributes(params);
         }
 

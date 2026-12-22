@@ -36,8 +36,8 @@ public class InstantCameraVideoEncoderOverlayHelper {
 
     private final int videoWidth, videoHeight;
 
-    private final Program programRenderTexture = new Program(R.raw.round_blur_stage_0_frag);
-    private final Program programRenderWatermark = new Program(R.raw.round_blur_stage_3_frag);
+    private final Program programRenderTexture = new Program(R.raw.classic_round_blur_stage_0_frag);
+    private final Program programRenderWatermark = new Program(R.raw.classic_round_blur_stage_3_frag);
     private final BlurProgram programRenderBlur = new BlurProgram();
     private final MixProgram programRenderMixed = new MixProgram();
 
@@ -294,7 +294,7 @@ public class InstantCameraVideoEncoderOverlayHelper {
         final int uniformHalfResolutionHandle;
 
         public MixProgram() {
-            super(R.raw.round_blur_stage_2_frag);
+            super(R.raw.classic_round_blur_stage_2_frag);
             uniformBlurredTextureHandle = GLES20.glGetUniformLocation(program, "bTexture");
             uniformHalfResolutionHandle = GLES20.glGetUniformLocation(program, "center");
         }
@@ -304,7 +304,7 @@ public class InstantCameraVideoEncoderOverlayHelper {
         final int uniformOffsetHandle;
 
         public BlurProgram() {
-            super(R.raw.round_blur_stage_1_frag);
+            super(R.raw.classic_round_blur_stage_1_frag);
             uniformOffsetHandle = GLES20.glGetUniformLocation(program, "texOffset");
         }
     }
@@ -319,7 +319,7 @@ public class InstantCameraVideoEncoderOverlayHelper {
         final int uniformTextureHandle;
 
         public Program(@RawRes int fragmentShaderRes) {
-            vertexShader = createShader(GLES20.GL_VERTEX_SHADER, R.raw.round_blur_vert);
+            vertexShader = createShader(GLES20.GL_VERTEX_SHADER, R.raw.classic_round_blur_vert);
             fragmentShader = createShader(GLES20.GL_FRAGMENT_SHADER, fragmentShaderRes);
 
             program = createProgram(vertexShader, fragmentShader);

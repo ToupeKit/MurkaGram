@@ -570,13 +570,28 @@ public class ReactionsLayoutInBubble {
         if (parentView instanceof ChatMessageCell) {
             return ((ChatMessageCell) parentView).getParentWidth();
         }
+        if (parentView instanceof ClassicCell) { // MurkaGram: dual UI
+            return ((ClassicCell) parentView).murkaReactionsParentWidth();
+        }
         return AndroidUtilities.displaySize.x;
     }
 
     private void didPressReaction(TLRPC.ReactionCount reaction, boolean longpress, float x, float y) {
         if (parentView instanceof IMessageCell) {
             ((IMessageCell) parentView).didPressReactionFromLayout(reaction, longpress, x, y);
+        } else if (parentView instanceof ClassicCell) { // MurkaGram: dual UI, без этого нажатие на реакцию в классическом интерфейсе терялось
+            ((ClassicCell) parentView).murkaDidPressReaction(reaction, longpress, x, y);
         }
+    }
+
+    // MurkaGram: dual UI — ячейки классического интерфейса 12.2.10 (org.telegram.classic.ui.Cells) используют этот же класс,
+    // но не являются ни IMessageCell, ни ChatMessageCell/ChatActionCell интерфейса 13.x
+    public interface ClassicCell {
+        void murkaDidPressReaction(TLRPC.ReactionCount reaction, boolean longpress, float x, float y);
+        default int murkaReactionsParentWidth() { return AndroidUtilities.displaySize.x; }
+        default float murkaReactionsTouchOffsetX() { return 0; }
+        default boolean murkaIsActionCell() { return false; }
+        default Paint murkaReactionsBubblePaint() { return null; }
     }
 
     public void recordDrawingState() {
@@ -1037,7 +1052,7 @@ public class ReactionsLayoutInBubble {
                 } else {
                     backgroundColor = Theme.getColor(isOutOwner() ? Theme.key_chat_outReactionButtonBackground : Theme.key_chat_inReactionButtonBackground, resourcesProvider);
                     textColor = Theme.getColor(isOutOwner() ? Theme.key_chat_outReactionButtonTextSelected : Theme.key_chat_inReactionButtonTextSelected, resourcesProvider);
-                    if (parentView instanceof ChatActionCell) {
+                    if (parentView instanceof ChatActionCell || parentView instanceof ClassicCell && ((ClassicCell) parentView).murkaIsActionCell()) { // MurkaGram: dual UI
                         serviceTextColor = Theme.getColor(Theme.key_chat_reactionServiceButtonTextSelected, resourcesProvider);
                         serviceBackgroundColor = Theme.getColor(Theme.key_chat_reactionServiceButtonBackgroundSelected, resourcesProvider);
                     } else {
@@ -1140,6 +1155,11 @@ public class ReactionsLayoutInBubble {
                 MessageDrawable messageBackground = ((ChatMessageCell) parentView).getCurrentBackgroundDrawable(false);
                 if (messageBackground != null && !isTag) {
                     canvas.drawRoundRect(AndroidUtilities.rectTmp, rad, rad, messageBackground.getPaint());
+                }
+            } else if (drawOverlayScrim && getDrawServiceShaderBackground() < 1 && !isTag && parentView instanceof ClassicCell) { // MurkaGram: dual UI
+                final Paint bubblePaint = ((ClassicCell) parentView).murkaReactionsBubblePaint();
+                if (bubblePaint != null) {
+                    canvas.drawRoundRect(AndroidUtilities.rectTmp, rad, rad, bubblePaint);
                 }
             }
             if (cutTagCircle) {
@@ -1511,6 +1531,9 @@ public class ReactionsLayoutInBubble {
             if (parentView instanceof ChatActionCell) {
                 eventX -= ((ChatActionCell) parentView).sideMenuWidth / 2f;
             }
+        } else if (parentView instanceof ClassicCell) { // MurkaGram: dual UI
+            eventY -= parentView.getPaddingTop();
+            eventX -= ((ClassicCell) parentView).murkaReactionsTouchOffsetX();
         }
         float x = eventX - this.x;
         float y = eventY - this.y;

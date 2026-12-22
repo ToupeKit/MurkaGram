@@ -99,6 +99,7 @@ import org.telegram.classic.ui.Components.StickerEmptyView;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 
 public class PhotoPickerActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
@@ -820,9 +821,9 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                 }
                 return;
             }
-            ArrayList<Object> arrayList;
+            List<Object> arrayList;
             if (selectedAlbum != null) {
-                arrayList = (ArrayList) selectedAlbum.photos;
+                arrayList = selectedAlbum.photosForViewer(); // MurkaGram: as in 13.4.6
             } else {
                 arrayList = (ArrayList) searchResult;
             }

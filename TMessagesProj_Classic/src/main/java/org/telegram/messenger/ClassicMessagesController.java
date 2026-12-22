@@ -110,7 +110,7 @@ import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.tgnet.tl.TL_update;
 import org.telegram.ui.Business.QuickRepliesController;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Stars.BotStarsController;
 import org.telegram.ui.Stars.StarsController;
@@ -560,7 +560,7 @@ public final class ClassicMessagesController {
 
             final boolean[] always = new boolean[1];
             final FrameLayout frameLayout = new FrameLayout(context);
-            final boolean needsVerification = self.config.needAgeVideoVerification.get() && !TextUtils.isEmpty(self.verifyAgeBotUsername);
+            final boolean needsVerification = self.config.needAgeVideoVerification.get() && !TextUtils.isEmpty(self.config.verifyAgeBotUsername.get());
             final boolean cannotView = !(settings != null && settings.sensitive_can_change) && needsVerification;
             if (needsVerification) {
                 always[0] = true;
@@ -1548,6 +1548,25 @@ public final class ClassicMessagesController {
             settings.flags |= 64;
         }
         return settings;
+    }
+
+    // MurkaGram: dual UI. The round video settings of the core-13 MessagesController for the classic round camera; 13.4.6 records
+    // round videos with its own settings (SharedSettings.roundVideo*) and no longer reads round_video_encoding from the app config,
+    // so these are the last values received from the server, or the defaults.
+    public static int getRoundVideoSize(int account) {
+        return MessagesController.getMainSettings(account).getInt("roundVideoSize", 384);
+    }
+
+    public static int getRoundVideoBitrate(int account) {
+        return MessagesController.getMainSettings(account).getInt("roundVideoBitrate", 1000);
+    }
+
+    public static int getRoundAudioBitrate(int account) {
+        return MessagesController.getMainSettings(account).getInt("roundAudioBitrate", 64);
+    }
+
+    public static boolean isRoundCamera2Disabled(int account) {
+        return MessagesController.getMainSettings(account).getBoolean("androidDisableRoundCamera2", true);
     }
 
 }

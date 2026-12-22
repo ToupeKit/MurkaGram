@@ -194,7 +194,7 @@ public class PagerSlidingTabStrip extends HorizontalScrollView implements Theme.
     private void addTab(final int position, CharSequence text) {
         TextTab tab = new TextTab(getContext(), position);
         tab.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        tab.setTypeface(AndroidUtilities.bold());
+        tab.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
         tab.setTextColor(getGlassIconColor(0.6f));
         tab.setFocusable(true);
         tab.setGravity(Gravity.CENTER);

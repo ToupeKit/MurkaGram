@@ -20,7 +20,7 @@ import org.telegram.messenger.pip.utils.PipPositionObserver;
 import org.telegram.messenger.pip.utils.PipSourceParams;
 import org.telegram.messenger.pip.utils.PipUtils;
 import org.telegram.classic.ui.Stories.LiveStoryPipOverlay;
-import org.webrtc.TextureViewRenderer;
+import org.telegram.messenger.voip.render.TextureViewRenderer; // MurkaGram: 13.4.6
 
 import java.util.ArrayList;
 

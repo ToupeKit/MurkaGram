@@ -13,7 +13,9 @@ import android.os.Bundle;
 
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UiBridge;
 import org.telegram.messenger.UiHost;
@@ -28,6 +30,7 @@ import org.telegram.classic.ui.ActionBar.Theme;
 import org.telegram.classic.ui.Components.AlertsCreator;
 import org.telegram.classic.ui.Components.Bulletin;
 import org.telegram.classic.ui.Components.BulletinFactory;
+import org.telegram.classic.ui.Components.Forum.ForumUtilities;
 import org.telegram.classic.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.classic.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.VideoPlayer;
@@ -57,6 +60,78 @@ public final class ClassicUiBridge implements UiBridge {
         org.telegram.ui.ActionBar.Theme.createCommonResources(context);
         org.telegram.ui.ActionBar.Theme.createDialogsResources(context);
         org.telegram.ui.ActionBar.Theme.createChatResources(context, false);
+        Theme.murkaSyncModernTheme();
+    }
+
+    // --- MurkaGram: dual UI, modern screens over the classic edition (org.telegram.ui.MurkaHostActivity)
+
+    @Override
+    public void prepareModernScreen(Context context) {
+        ensureModernResources(context);
+        Theme.murkaSyncModernTheme();
+    }
+
+    @Override
+    public void checkScheduledNightTheme() {
+        if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SCHEDULED) {
+            Theme.checkAutoNightThemeConditions();
+        }
+    }
+
+    @Override
+    public void runOnActivity(Activity from, Runnable action) {
+        final LaunchActivity activity = LaunchActivity.instance;
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+            action.run();
+            return;
+        }
+        final Runnable previous = LaunchActivity.whenResumed;
+        LaunchActivity.whenResumed = () -> {
+            if (previous != null) {
+                previous.run();
+            }
+            action.run();
+        };
+        from.startActivity(new Intent(from, LaunchActivity.class));
+    }
+
+    @Override
+    public void switchAccount(Activity from, int account) {
+        runOnActivity(from, () -> {
+            if (LaunchActivity.instance != null) {
+                LaunchActivity.instance.switchToAccount(account, true);
+            }
+        });
+    }
+
+    @Override
+    public void openScreen(Activity from, int type, int account, Bundle screenArgs, long topicId) {
+        final Bundle args = screenArgs != null ? screenArgs : new Bundle();
+        runOnActivity(from, () -> {
+            final LaunchActivity activity = LaunchActivity.instance;
+            if (activity == null) {
+                return;
+            }
+            try {
+                activity.switchToAccount(account, true); // does nothing for the current account
+                final BaseFragment fragment;
+                if (type == OPEN_PROFILE) {
+                    fragment = new ProfileActivity(args);
+                } else if (type == OPEN_TOPICS) {
+                    fragment = TopicsFragment.getTopicsOrChat(activity, args);
+                } else {
+                    final ChatActivity chatActivity = new ChatActivity(args);
+                    final long chatId = args.getLong("chat_id");
+                    if (topicId != 0 && chatId != 0) {
+                        ForumUtilities.applyTopic(chatActivity, MessagesStorage.TopicKey.of(-chatId, topicId));
+                    }
+                    fragment = chatActivity;
+                }
+                activity.presentFragment(fragment, false, true);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        });
     }
 
     // MurkaGram: dual UI, remote themes go to the classic Theme (shared "themeconfig" prefs, see UiBridge)

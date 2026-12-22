@@ -1949,17 +1949,17 @@ public class PaintView extends SizeNotifierFrameLayoutPhoto implements IPhotoPai
                             widgetsCount++;
                         }
                     }
-                    if (widgetsCount >= MessagesController.getInstance(currentAccount).storiesSuggestedReactionsLimitDefault && !UserConfig.getInstance(currentAccount).isPremium()) {
-                        showPremiumBulletin(LocaleController.formatPluralString("StoryPremiumWidgets2", MessagesController.getInstance(currentAccount).storiesSuggestedReactionsLimitPremium));
+                    if (widgetsCount >= MessagesController.getInstance(currentAccount).config.storiesSuggestedReactionsLimitDefault.get() && !UserConfig.getInstance(currentAccount).isPremium()) {
+                        showPremiumBulletin(LocaleController.formatPluralString("StoryPremiumWidgets2", MessagesController.getInstance(currentAccount).config.storiesSuggestedReactionsLimitPremium.get()));
                         return false;
                     }
-                    if (widgetsCount >= MessagesController.getInstance(currentAccount).storiesSuggestedReactionsLimitPremium) {
+                    if (widgetsCount >= MessagesController.getInstance(currentAccount).config.storiesSuggestedReactionsLimitPremium.get()) {
                         try {
                             container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         } catch (Exception ignored) {}
                         BulletinFactory.of(container, resourcesProvider).createSimpleBulletin(R.raw.chats_infotip,
                                 getString("LimitReached", R.string.LimitReached),
-                                LocaleController.formatPluralString("StoryReactionsWidgetLimit2", MessagesController.getInstance(currentAccount).storiesSuggestedReactionsLimitPremium)
+                                LocaleController.formatPluralString("StoryReactionsWidgetLimit2", MessagesController.getInstance(currentAccount).config.storiesSuggestedReactionsLimitPremium.get())
                         ).show(true);
                         return false;
                     }

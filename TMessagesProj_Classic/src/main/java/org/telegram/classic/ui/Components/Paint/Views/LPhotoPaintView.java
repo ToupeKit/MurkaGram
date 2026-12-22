@@ -82,6 +82,7 @@ import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.classic.ui.Components.AnimatedFloat;
 import org.telegram.classic.ui.Components.ChatActivityEnterViewAnimatedIconView;
 import org.telegram.classic.ui.Components.ChatAttachAlert;
+import org.telegram.classic.ui.Components.ChatAttachAlertPhotoLayout;
 import org.telegram.classic.ui.Components.CubicBezierInterpolator;
 import org.telegram.classic.ui.Components.EmojiView;
 import org.telegram.classic.ui.Components.IPhotoPaintView;
@@ -1455,6 +1456,8 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
     }
 
     private void showPhotoAlert() {
+        // MurkaGram: this picker shares static state with the one the edited photo came from, that session is put aside
+        final Object outerSession = ChatAttachAlertPhotoLayout.pushSession();
         ChatAttachAlert chatAttachAlert = new ChatAttachAlert(getContext(), new ChatActivity(null) {
             @Override
             public long getDialogId() {
@@ -1519,6 +1522,10 @@ public class LPhotoPaintView extends SizeNotifierFrameLayoutPhoto implements IPh
         });
         chatAttachAlert.setOnDismissListener(dialog -> {
             MediaController.forceBroadcastNewPhotos = false;
+            // this alert is never shown again
+            chatAttachAlert.getPhotoLayout().onDestroy();
+            // posted: the picker still clears its selection after the click that dismissed it
+            AndroidUtilities.runOnUIThread(() -> ChatAttachAlertPhotoLayout.popSession(outerSession));
         });
         chatAttachAlert.setMaxSelectedPhotos(1, false);
         chatAttachAlert.init();

@@ -22,13 +22,11 @@ dependencies {
 }
 
 android {
-    compileSdkVersion 36
+    compileSdk 36
     buildToolsVersion '36.0.0'
 
-    lintOptions {
-        disable 'MissingTranslation'
-        disable 'ExtraTranslation'
-        disable 'BlockedPrivateApi'
+    lint {
+        disable += ['MissingTranslation', 'ExtraTranslation', 'BlockedPrivateApi']
     }
 
     compileOptions {
@@ -39,8 +37,7 @@ android {
     }
 
     defaultConfig {
-        minSdkVersion 23
-        targetSdkVersion 36
+        minSdk 23
         multiDexEnabled true
     }
 

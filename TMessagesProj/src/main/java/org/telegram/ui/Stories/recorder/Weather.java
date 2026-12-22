@@ -309,7 +309,7 @@ public class Weather {
                 return;
             }
 
-            Activity activity = LaunchActivity.instance;
+            Activity activity = org.telegram.messenger.UiEdition.activity();
             if (activity == null) activity = AndroidUtilities.findActivity(ApplicationLoader.applicationContext);
             if (activity == null || activity.isFinishing()) {
                 whenFetched.run(null);
@@ -399,7 +399,7 @@ public class Weather {
 
         final MessagesController messagesController = MessagesController.getInstance(UserConfig.selectedAccount);
         final ConnectionsManager connectionsManager = ConnectionsManager.getInstance(UserConfig.selectedAccount);
-        final String username = messagesController.weatherSearchUsername;
+        final String username = messagesController.config.weatherSearchUsername.get();
 
         final TLRPC.User[] bot = new TLRPC.User[] { messagesController.getUser(username) };
         Runnable request = () -> {
@@ -498,7 +498,7 @@ public class Weather {
             }
             if (l == null && withProgress) {
                 if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                    Context context = LaunchActivity.instance;
+                    Context context = org.telegram.messenger.UiEdition.activity();
                     if (context == null) context = ApplicationLoader.applicationContext;
                     if (context != null) {
                         try {

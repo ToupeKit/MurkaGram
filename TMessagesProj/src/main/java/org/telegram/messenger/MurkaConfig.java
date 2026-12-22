@@ -63,6 +63,9 @@ public class MurkaConfig {
     public static boolean classicSettingsIcons; // серые иконки без подписей в «Настройках»
     public static boolean editedIcon; // MurkaGram: «Заменять «изменено» иконкой»
     public static int fontMode;
+    // MurkaGram: «Жирный текст» — маска выключенных категорий AndroidUtilities.BOLD_* (0 — всё включено)
+    public static final int BOLD_ALL_MASK = (1 << 7) - 1;
+    public static volatile int boldDisabled;
     public static String customFontPath;
     public static boolean hidePhone; // MurkaGram: «Скрыть номер телефона»
 
@@ -74,7 +77,7 @@ public class MurkaConfig {
     public static String customEmojiPath;
 
     // MurkaGram: «Настройки бокового меню» — порядок пунктов (ключи через запятую, "div" — разделитель).
-    public static final String DRAWER_ITEMS_DEFAULT = "profile,status,div,newgroup,contacts,calls,saved,settings,div,invite,features"; // MurkaGram: + "status"
+    public static final String DRAWER_ITEMS_DEFAULT = "profile,status,div,newgroup,contacts,calls,saved,news,settings,div,invite,features"; // MurkaGram: + "status", "news"
     public static String drawerItems;
 
     // MurkaGram: «Меню «⋮» в списке чатов» (интерфейс 13.2.2) — все пункты в порядке показа через запятую,
@@ -82,7 +85,7 @@ public class MurkaConfig {
     // Ключи совпадают с ключами бокового меню 12.2.10 ("newgroup", "saved", "ghost", ...) там, где смысл тот же.
     public static final String[] DIALOGS_MENU_ALL = {"night", "profile", "newgroup", "secret", "channel", "contacts", "calls", "saved", "bots", "settings", "murka", "invite", "features", "ghost"};
     // Порядок по умолчанию: сначала пункты 13.2.2 в их родном порядке, затем остальные (выключены).
-    public static final String[] DIALOGS_MENU_DEFAULT_ORDER = {"night", "newgroup", "saved", "bots", "settings", "profile", "secret", "channel", "contacts", "calls", "murka", "invite", "features", "ghost"};
+    public static final String[] DIALOGS_MENU_DEFAULT_ORDER = {"night", "contacts", "calls", "newgroup", "saved", "bots", "settings", "profile", "secret", "channel", "murka", "invite", "features", "ghost"};
     public static String dialogsMenuItems;
 
     // MurkaGram: «Предупреждение призрака» перед просмотром одноразовых/самоуничтожающихся медиа.
@@ -149,6 +152,7 @@ public class MurkaConfig {
             editedIcon = preferences.getBoolean("editedIcon", false); // MurkaGram
             fontMode = preferences.getInt("fontMode", FONT_DEFAULT);
             customFontPath = preferences.getString("customFontPath", null);
+            boldDisabled = preferences.getInt("boldDisabled", 0) & BOLD_ALL_MASK; // MurkaGram
             hidePhone = preferences.getBoolean("hidePhone", false); // MurkaGram
             emojiMode = preferences.getInt("emojiMode", EMOJI_DEFAULT); // MurkaGram
             customEmojiPath = preferences.getString("customEmojiPath", null); // MurkaGram
@@ -175,6 +179,20 @@ public class MurkaConfig {
                     editor.putString("drawerItems", drawerItems);
                 }
                 editor.putInt("drawerItemsVer", 1).apply();
+            }
+            // MurkaGram: пункт «news» — один раз добавить в уже сохранённые списки; пустое меню остаётся пустым
+            if (preferences.getInt("drawerItemsVer", 0) < 2) {
+                SharedPreferences.Editor editor = preferences.edit();
+                String saved = preferences.getString("drawerItems", null) == null ? null : drawerItems;
+                if (saved != null && !saved.isEmpty() && !("," + saved + ",").contains(",news,")) {
+                    java.util.ArrayList<String> list = getDrawerItems();
+                    int before = list.indexOf("settings");
+                    int after = list.indexOf("saved");
+                    list.add(after >= 0 ? after + 1 : before >= 0 ? before : list.size(), "news");
+                    drawerItems = android.text.TextUtils.join(",", list);
+                    editor.putString("drawerItems", drawerItems);
+                }
+                editor.putInt("drawerItemsVer", 2).apply();
             }
             confirmVoiceSend = preferences.getBoolean("confirmVoiceSend", true); // MurkaGram
             unlimitedPins = preferences.getBoolean("unlimitedPins", false); // MurkaGram
@@ -239,6 +257,8 @@ public class MurkaConfig {
         String value = dialogsMenuItems;
         if (value == null) {
             set.add("night");
+            set.add("contacts"); // 13.4: вкладка «Новости» вместо «Контактов»
+            set.add("calls");
             set.add("newgroup");
             set.add("saved");
             set.add("bots");
@@ -571,6 +591,16 @@ public class MurkaConfig {
         getPreferences().edit().putInt("fontMode", fontMode).putString("customFontPath", customFontPath).commit();
     }
 
+    // MurkaGram: «Жирный текст»
+    public static boolean isBoldEnabled(int category) {
+        return (boldDisabled & (1 << category)) == 0;
+    }
+
+    public static void setBoldDisabled(int mask) {
+        boldDisabled = mask & BOLD_ALL_MASK;
+        getPreferences().edit().putInt("boldDisabled", boldDisabled).apply();
+    }
+
     // MurkaGram: «Скрыть номер телефона»
     public static void toggleHidePhone() {
         hidePhone = !hidePhone;
@@ -596,7 +626,7 @@ public class MurkaConfig {
     public static final String[] DESIGN_KEYS = new String[]{
         "md3Design", "md3FabShape", "md3DividerMode", "md3Containers", "md3SeparateHeaders", "md3Switches",
         "centerTitle", "noBubbleTail", "editedIcon", "messageMenuIconBar", "springAnimation",
-        "noNumberRounding", "timeWithSeconds", "fontMode", "emojiMode",
+        "noNumberRounding", "timeWithSeconds", "fontMode", "boldDisabled", "emojiMode",
         "classicHeader", "classicLists", "classicSettingsIcons",
         "uiEdition" // MurkaGram: dual UI, "modern" | "classic", applied on the next start
     };
@@ -631,6 +661,8 @@ public class MurkaConfig {
                 return validateDesignInt(value, DIVIDERS_HIDE, DIVIDERS_SEGMENTS);
             case "fontMode":
                 return validateDesignInt(value, FONT_DEFAULT, trusted ? FONT_CUSTOM : FONT_SYSTEM);
+            case "boldDisabled":
+                return validateDesignInt(value, 0, BOLD_ALL_MASK);
             case "emojiMode":
                 return validateDesignInt(value, EMOJI_DEFAULT, trusted ? EMOJI_CUSTOM : EMOJI_SYSTEM);
         }
@@ -672,6 +704,7 @@ public class MurkaConfig {
         if (includeCustom || fontMode != FONT_CUSTOM) {
             map.put("fontMode", fontMode);
         }
+        map.put("boldDisabled", boldDisabled);
         if (includeCustom || emojiMode != EMOJI_CUSTOM) {
             map.put("emojiMode", emojiMode);
         }
@@ -743,6 +776,7 @@ public class MurkaConfig {
                     continue;
                 case "md3FabShape": md3FabShape = (Integer) v; break;
                 case "md3DividerMode": md3DividerMode = (Integer) v; break;
+                case "boldDisabled": boldDisabled = (Integer) v; break;
                 case "fontMode": {
                     int mode = (Integer) v;
                     if (mode == FONT_CUSTOM) {

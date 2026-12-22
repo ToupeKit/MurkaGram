@@ -123,7 +123,7 @@ public class ChatReplyContainer extends FrameLayout {
 
             name = new SimpleTextView(context);
             name.setTextSize(14);
-            name.setTypeface(AndroidUtilities.bold());
+            name.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_SENDERS)); // MurkaGram
             addView(name, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 18, Gravity.TOP | Gravity.LEFT, 52, 6, 0, 0));
 
             obj = new SimpleTextView(context);

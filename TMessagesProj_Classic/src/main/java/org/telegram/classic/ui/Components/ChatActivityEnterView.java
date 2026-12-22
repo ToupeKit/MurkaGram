@@ -15,6 +15,9 @@ package org.telegram.classic.ui.Components;
 import org.telegram.messenger.ClassicSendMessagesHelper;
 import org.telegram.messenger.ClassicMediaDataController;
 import org.telegram.messenger.ClassicMessagesController;
+import org.telegram.ui.Components.AIEditorAlert;
+import org.telegram.ui.Components.AiAlways;
+import org.telegram.ui.Components.AiButtonDrawable;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.ButtonBounce;
@@ -22,6 +25,12 @@ import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.QuoteSpan;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.TextStyleSpan;
+import org.telegram.messenger.RichMessageLayout;
+import org.telegram.ui.MurkaHostActivity;
+import org.telegram.ui.iv.RichEditor;
+import org.telegram.ui.iv.RichMessageConvert;
+import org.telegram.classic.ui.ClassicRichEditorChat;
+import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.ui.Components.URLSpanReplacement;
 import org.telegram.ui.Components.URLSpanUserMention;
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -176,6 +185,7 @@ import org.telegram.classic.ui.ActionBar.AdjustPanLayoutHelper;
 import org.telegram.classic.ui.ActionBar.AlertDialog;
 import org.telegram.classic.ui.ActionBar.BaseFragment;
 import org.telegram.classic.ui.ActionBar.BottomSheet;
+import org.telegram.classic.ui.ActionBar.ModernThemeAdapter;
 import org.telegram.classic.ui.ActionBar.SimpleTextView;
 import org.telegram.classic.ui.ActionBar.Theme;
 import org.telegram.classic.ui.BasePermissionsActivity;
@@ -231,7 +241,8 @@ public class ChatActivityEnterView extends FrameLayout implements
     SizeNotifierFrameLayout.SizeNotifierFrameLayoutDelegate,
     StickersAlert.StickersAlertDelegate,
     SuggestEmojiView.AnchorViewDelegate,
-    FactorAnimator.Target
+    FactorAnimator.Target,
+    RichEditor.Chat.Input // MurkaGram: full-screen editor
 {
 
     private int commonInputType;
@@ -622,6 +633,23 @@ public class ChatActivityEnterView extends FrameLayout implements
     private int originalViewHeight;
     private LinearLayout attachLayout;
     private ImageView attachButton;
+    private float attachTypingProgress; // MurkaGram: 0 — весь attachLayout, 1 — только скрепка (в поле есть текст)
+    private boolean attachTypingShown; // MurkaGram
+    // MurkaGram: нейросети
+    private ImageView aiButton;
+    private AiButtonDrawable aiButtonIcon;
+    private HintView2 aiHint;
+    private int aiReqId;
+    private boolean aiBusy;
+    private boolean aiBypass;
+    private String aiAppliedText;
+    // MurkaGram: полноэкранный редактор (13.4)
+    private ImageView richButton;
+    private boolean richButtonShown;
+    private RichMessageLayout.PreviewView richDraftPreview;
+    private ImageView deleteRichDraftButton;
+    private TL_iv.RichMessage richDraftMessage;
+    private boolean richDraftActive;
     private ImageView suggestButton;
     @Nullable
     private ImageView botButton;
@@ -1124,6 +1152,19 @@ public class ChatActivityEnterView extends FrameLayout implements
         public void set(View object, Float value) {
             attachLayoutTranslationX = value;
             updateAttachLayoutParams();
+        }
+    };
+
+    // MurkaGram: скрепка остаётся в поле при наборе текста, остальные кнопки attachLayout прячутся
+    private final Property<? super View, Float> ATTACH_TYPING_PROGRESS = new Property<View, Float>(Float.class, "attach_typing_progress") {
+        @Override
+        public Float get(View object) {
+            return attachTypingProgress;
+        }
+
+        @Override
+        public void set(View object, Float value) {
+            setAttachTypingProgress(value);
         }
     };
 
@@ -2560,6 +2601,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         setClipChildren(false);
 
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordStarted);
+        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.aiChatStyleUpdated); // MurkaGram
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordPaused);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordResumed);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordStartError);
@@ -2711,7 +2753,41 @@ public class ChatActivityEnterView extends FrameLayout implements
         setEmojiButtonImage(false, false);
 
         if (isChat) {
-            attachLayout = new LinearLayout(context);
+            attachLayout = new LinearLayout(context) {
+                // MurkaGram: при наборе текста видна и нажимается только скрепка
+                @Override
+                protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                    if (child == attachButton || attachTypingProgress <= 0f) {
+                        return super.drawChild(canvas, child, drawingTime);
+                    }
+                    if (attachTypingProgress >= 1f) {
+                        return false;
+                    }
+                    final int restore = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * (1f - attachTypingProgress)), Canvas.ALL_SAVE_FLAG);
+                    final boolean result = super.drawChild(canvas, child, drawingTime);
+                    canvas.restoreToCount(restore);
+                    return result;
+                }
+
+                @Override
+                public boolean dispatchTouchEvent(MotionEvent ev) {
+                    if (attachTypingProgress > 0f && attachButton != null && ev.getAction() == MotionEvent.ACTION_DOWN && ev.getX() < attachButton.getLeft()) {
+                        return false;
+                    }
+                    return super.dispatchTouchEvent(ev);
+                }
+
+                @Override
+                public void addChildrenForAccessibility(ArrayList<View> outChildren) {
+                    if (attachTypingProgress > 0f && attachButton != null) {
+                        if (attachButton.getVisibility() == VISIBLE) {
+                            outChildren.add(attachButton);
+                        }
+                        return;
+                    }
+                    super.addChildrenForAccessibility(outChildren);
+                }
+            };
             attachLayout.setOrientation(LinearLayout.HORIZONTAL);
             attachLayout.setEnabled(false);
             attachLayout.setPivotX(dp(DEFAULT_HEIGHT));
@@ -3281,6 +3357,11 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             @Override
+            public boolean isAiFxAllowed() { // MurkaGram: голосовые и кружки не переписываются
+                return audioToSend == null && videoToSendMessageObject == null && !recordingAudioVideo;
+            }
+
+            @Override
             public boolean shouldDrawBackground() {
                 return shouldDrawBackground;
             }
@@ -3497,8 +3578,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                 edit.putBoolean("show_gift_for_" + parentFragment.getDialogId(), false);
             }
             if (
-                MessagesController.getInstance(currentAccount).giftAttachMenuIcon &&
-                MessagesController.getInstance(currentAccount).giftTextFieldIcon
+                MessagesController.getInstance(currentAccount).config.giftAttachMenuIcon.get() &&
+                MessagesController.getInstance(currentAccount).config.giftTextFieldIcon.get()
             ) {
                 edit.putBoolean("show_gift_for_" + parentFragment.getDialogId(), false);
             }
@@ -4648,7 +4729,23 @@ public class ChatActivityEnterView extends FrameLayout implements
         ArrayList<MessageObject> messages = new ArrayList<>();
         int id = 0;
 
-        if (audioToSend != null) {
+        if (richDraftActive && richDraftMessage != null) { // MurkaGram
+            TLRPC.TL_message message = new TLRPC.TL_message();
+            message.id = id++;
+            message.out = true;
+            message.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialog_id);
+            message.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
+            message.rich_message = richDraftMessage;
+            MessageObject messageObject = new MessageObject(currentAccount, message, false, true);
+            if (replyingMessageObject != null && !replyingMessageObject.isTopicMainMessage) {
+                messageObject.replyMessageObject = replyingMessageObject;
+            }
+            messageObject.isOutOwnerCached = true;
+            messageObject.generateLayout(null);
+            messageObject.notime = true;
+            messageObject.sendPreview = true;
+            messages.add(messageObject);
+        } else if (audioToSend != null) {
             TLRPC.TL_message message = new TLRPC.TL_message();
             message.id = id++;
             message.out = true;
@@ -4762,10 +4859,33 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         ItemOptions options = ItemOptions.makeOptions(this, resourcesProvider, sendButton);
+        // MurkaGram: нейросети, как в 13.4.6
+        boolean aiItem = false;
+        if (isAutoRewriteOn()) {
+            options.add(0, createAiMenuIcon(), getString(R.string.AIAutoRewriteTurnOff), Theme.key_actionBarDefaultSubmenuItemIcon, Theme.key_actionBarDefaultSubmenuItem, () -> {
+                if (messageSendPreview != null) {
+                    messageSendPreview.dismiss(false);
+                    messageSendPreview = null;
+                }
+                AiAlways.set(currentAccount, aiDialogId(), null);
+                updateAiAlways();
+            });
+            aiItem = true;
+        } else if (canOpenAiEditor()) {
+            options.add(0, createAiMenuIcon(), getString(R.string.AIRewriteWithAI), Theme.key_actionBarDefaultSubmenuItemIcon, Theme.key_actionBarDefaultSubmenuItem, () -> {
+                if (messageSendPreview != null) {
+                    messageSendPreview.dismiss(false);
+                    messageSendPreview = null;
+                }
+                AndroidUtilities.runOnUIThread(this::openAiEditor, 120);
+            });
+            aiItem = true;
+        }
 
         final boolean self = parentFragment != null && UserObject.isUserSelf(parentFragment.getCurrentUser());
         boolean scheduleButtonValue = parentFragment != null && parentFragment.canScheduleMessage();
         boolean sendWithoutSoundButtonValue = !(self || slowModeTimer > 0 && !isInScheduleMode());
+        options.addGapIf(aiItem && (scheduleButtonValue || sendWithoutSoundButtonValue || parentFragment != null && delegate != null && ChatObject.isMonoForum(parentFragment.getCurrentChat()))); // MurkaGram
         if (scheduleButtonValue) {
             options.add(R.drawable.classic_msg_calendar2, getString(self ? R.string.SetReminder : R.string.ScheduleMessage), () -> {
                 AlertsCreator.createScheduleDatePickerDialog(parentActivity, parentFragment.getDialogId(), new AlertsCreator.ScheduleDatePickerDelegate() {
@@ -5182,6 +5302,12 @@ public class ChatActivityEnterView extends FrameLayout implements
                 lineCount = getLineCount();
             }
             isInitLineCount = false;
+            if (aiButtonShown != shouldShowAiButton()) { // MurkaGram: не во время measure
+                AndroidUtilities.runOnUIThread(ChatActivityEnterView.this::updateAiButton);
+            }
+            if (richButtonShown != shouldShowRichButton()) { // MurkaGram
+                AndroidUtilities.runOnUIThread(ChatActivityEnterView.this::updateRichButton);
+            }
         }
 
         @Override
@@ -5654,7 +5780,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
                 checkBotMenu();
 
-                if (editingCaption && !captionLimitBulletinShown && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !UserConfig.getInstance(currentAccount).isPremium() && codePointCount > MessagesController.getInstance(currentAccount).captionLengthLimitDefault && codePointCount < MessagesController.getInstance(currentAccount).captionLengthLimitPremium) {
+                if (editingCaption && !captionLimitBulletinShown && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !UserConfig.getInstance(currentAccount).isPremium() && codePointCount > MessagesController.getInstance(currentAccount).config.captionLengthLimitDefault.get() && codePointCount < MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get()) {
                     captionLimitBulletinShown = true;
                     if (heightShouldBeChanged) {
                         AndroidUtilities.runOnUIThread(()->showCaptionLimitBulletin(), 300);
@@ -5662,6 +5788,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                         showCaptionLimitBulletin();
                     }
                 }
+                updateAiButton(); // MurkaGram
+                updateRichButton();
             }
         });
         messageEditText.addTextChangedListener(new EditTextSuggestionsFix());
@@ -6036,7 +6164,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             murkaConfirmDialog.dismiss();
             murkaConfirmDialog = null;
         }
+        cancelAiRewrite(); // MurkaGram
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordStarted);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.aiChatStyleUpdated); // MurkaGram
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordPaused);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordResumed);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordStartError);
@@ -6199,10 +6329,14 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void setDialogId(long id, int account) {
+        if (dialog_id != id || currentAccount != account) {
+            cancelAiRewrite(); // MurkaGram
+        }
         dialog_id = id;
         if (currentAccount != account) {
             notificationsLocker.unlock();
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordStarted);
+            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.aiChatStyleUpdated); // MurkaGram
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordPaused);
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordResumed);
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recordStartError);
@@ -6218,6 +6352,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             currentAccount = account;
             accountInstance = AccountInstance.getInstance(currentAccount);
             NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordStarted);
+            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.aiChatStyleUpdated); // MurkaGram
             NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordPaused);
             NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordResumed);
             NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recordStartError);
@@ -6246,6 +6381,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (messageEditText != null) {
             updateSendAsButton(parentFragment != null && parentFragment.getFragmentBeginToShow());
         }
+        updateAiAlways(); // MurkaGram
     }
 
     public void setChatInfo(TLRPC.ChatFull chatInfo) {
@@ -6736,7 +6872,274 @@ public class ChatActivityEnterView extends FrameLayout implements
         isRecordingStateChanged();
     }
 
+    // MurkaGram: нейросети 13.4.6 (AI-редактор и авто-переписывание в чате) -->
+    private boolean canOpenAiEditor() {
+        if (richDraftActive) { // черновик-статья, см. openAiEditor()
+            return parentFragment != null && !parentFragment.isSecretChat() && !isStories && richDraftMessage != null;
+        }
+        if (parentFragment == null || parentFragment.isSecretChat() || isStories || audioToSend != null || videoToSendMessageObject != null || messageEditText == null) {
+            return false;
+        }
+        final Editable text = messageEditText.getText();
+        return text != null && !TextUtils.isEmpty(text.toString().trim());
+    }
+
+    // ответ нейросети -> текст поля: теми же спанами, что и при редактировании сообщения
+    private CharSequence aiTextToInput(CharSequence text) {
+        final CharSequence[] message = new CharSequence[]{text};
+        final ArrayList<TLRPC.MessageEntity> entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
+        return applyMessageEntities(entities, message[0].toString(), messageEditText.getPaint().getFontMetricsInt());
+    }
+
+    private void setAiText(CharSequence text) {
+        messageEditText.setText(aiTextToInput(text));
+        messageEditText.setSelection(messageEditText.length());
+    }
+
+    private void openAiEditor() {
+        if (destroyed || aiBusy || !canOpenAiEditor()) {
+            return;
+        }
+        MessagesController.getGlobalMainSettings().edit().putInt("aihintshown", 3).apply();
+        MessagesController.getInstance(currentAccount).getTonesController().load();
+        final long dialogId = parentFragment.getDialogId();
+        if (richDraftActive) {
+            new AIEditorAlert(getContext(), new ModernThemeAdapter(resourcesProvider))
+                .setText(richDraftMessage)
+                .setMurkaOnPremium(() -> {
+                    if (parentFragment != null) {
+                        parentFragment.presentFragment(new PremiumPreviewFragment("ai_editor"));
+                    }
+                })
+                .setOnUseRich(this::saveRichDraft)
+                .setOnSendRich(dialogId, (rich, scheduleDate, scheduleRepeatPeriod, notify) -> {
+                    if (destroyed) {
+                        return;
+                    }
+                    saveRichDraft(rich);
+                    if (isInScheduleMode() && scheduleDate == 0) {
+                        sendMessage();
+                    } else {
+                        sendMessageInternal(notify, scheduleDate, scheduleRepeatPeriod, 0, true);
+                    }
+                })
+                .show();
+            return;
+        }
+        new AIEditorAlert(getContext(), new ModernThemeAdapter(resourcesProvider))
+            .setText(messageEditText.getText())
+            .setMurkaOnPremium(() -> {
+                if (parentFragment != null) {
+                    parentFragment.presentFragment(new PremiumPreviewFragment("ai_editor"));
+                }
+            })
+            .setOnAlwaysChanged(this::updateAiAlways)
+            .setOnUse(text -> {
+                if (destroyed || messageEditText == null) {
+                    return;
+                }
+                setAiText(text);
+                aiAppliedText = messageEditText.getText().toString(); // уже переписан: авто-переписывание его не трогает
+            })
+            .setOnSend(dialogId, editingMessageObject != null, (text, scheduleDate, scheduleRepeatPeriod, notify) -> {
+                if (destroyed || messageEditText == null) {
+                    return;
+                }
+                setAiText(text);
+                if (editingMessageObject != null) {
+                    doneEditingMessage();
+                } else if (isInScheduleMode() && scheduleDate == 0) {
+                    AlertsCreator.createScheduleDatePickerDialog(parentActivity, dialogId, new AlertsCreator.ScheduleDatePickerDelegate() {
+                        @Override
+                        public void didSelectDate(boolean notify2, int scheduleDate2, int scheduleRepeatPeriod2) {
+                            sendMessageInternal(notify2, scheduleDate2, scheduleRepeatPeriod2, 0, true);
+                        }
+                    }, resourcesProvider);
+                } else {
+                    sendMessageInternal(notify, scheduleDate, scheduleRepeatPeriod, 0, true);
+                }
+            })
+            .show();
+    }
+
+    private boolean aiButtonShown;
+    private boolean shouldShowAiButton() {
+        return messageEditText != null && (messageEditText.getLineCount() > 2 || richDraftActive) && canOpenAiEditor();
+    }
+
+    private void updateAiButton() {
+        final boolean show = !destroyed && shouldShowAiButton();
+        if (aiButtonShown == show) {
+            return;
+        }
+        aiButtonShown = show;
+        if (show) {
+            createAiButton();
+            MessagesController.getInstance(currentAccount).getTonesController().load();
+        }
+        aiButton.setVisibility(View.VISIBLE);
+        aiButton.animate()
+            .alpha(show ? 1.0f : 0.0f)
+            .scaleX(show ? 1.0f : 0.6f)
+            .scaleY(show ? 1.0f : 0.6f)
+            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+            .setDuration(420)
+            .withEndAction(() -> {
+                if (!aiButtonShown) {
+                    aiButton.setVisibility(View.GONE);
+                }
+            })
+            .start();
+        if (aiHint != null) {
+            aiHint.hide();
+            aiHint = null;
+        }
+        if (show) {
+            aiButton.postDelayed(aiButtonIcon::animate, 220);
+            final SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+            final int hintsShown = preferences.getInt("aihintshown", 0);
+            if (hintsShown < 3) {
+                preferences.edit().putInt("aihintshown", hintsShown + 1).apply();
+                final HintView2 hint = aiHint = new HintView2(getContext(), HintView2.DIRECTION_BOTTOM);
+                hint.setRounding(13);
+                hint.setMultilineText(true);
+                hint.setText(getString(R.string.AIEditorHint));
+                hint.setPadding(dp(8), 0, dp(8), 0);
+                hint.setJointPx(0f, dp(3 + DEFAULT_HEIGHT / 2f - 8));
+                addView(hint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 200, Gravity.TOP, 0, -200 + 8, 0, 0));
+                hint.setOnHiddenListener(() -> removeView(hint));
+                hint.setDuration(4000);
+                hint.show();
+            }
+        }
+    }
+
+    private void createAiButton() {
+        if (aiButton != null) {
+            return;
+        }
+        aiButton = new ImageView(getContext());
+        aiButton.setImageDrawable(aiButtonIcon = new AiButtonDrawable(getContext()));
+        aiButton.setScaleType(ImageView.ScaleType.CENTER);
+        aiButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_glass_defaultIcon), PorterDuff.Mode.MULTIPLY));
+        aiButton.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP, dp(16)));
+        aiButton.setContentDescription(getString(R.string.AIEditor));
+        ScaleStateListAnimator.apply(aiButton);
+        aiButton.setOnClickListener(v -> openAiEditor());
+        aiButton.setAlpha(0.0f);
+        aiButton.setScaleX(0.6f);
+        aiButton.setScaleY(0.6f);
+        textFieldContainer.addView(aiButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, 42, Gravity.TOP | Gravity.LEFT, 3, 0, 0, 0));
+    }
+
+    private long aiDialogId() {
+        return parentFragment != null ? parentFragment.getDialogId() : dialog_id;
+    }
+
+    private boolean isAutoRewriteOn() {
+        return parentFragment != null && !parentFragment.isSecretChat() && !isStories && aiDialogId() != 0 && AiAlways.get(currentAccount, aiDialogId()) != null;
+    }
+
+    public void updateAiAlways() {
+        if (destroyed || sendButton == null) {
+            return;
+        }
+        final boolean on = isAutoRewriteOn();
+        if (sendButton.aiFx == null) {
+            if (!on) {
+                return;
+            }
+            sendButton.aiFx = new AiAlways.SendFx(sendButton);
+        }
+        sendButton.aiFx.setSparkles(on);
+    }
+
+    // авто-переписывание: сообщение уходит только после ответа нейросети; ошибка или правка текста — не отправляем
+    private boolean aiAlwaysIntercept() {
+        if (aiBypass) {
+            return false;
+        }
+        if (aiBusy) {
+            return true;
+        }
+        if (messageEditText == null || editingMessageObject != null || richDraftActive || audioToSend != null || videoToSendMessageObject != null || isInScheduleMode() || slowModeTimer > 0 || !isAutoRewriteOn()) {
+            return false;
+        }
+        final Editable text = messageEditText.getText();
+        final String original = text == null ? "" : text.toString();
+        if (TextUtils.isEmpty(original.trim()) || original.trim().startsWith("/")) {
+            return false;
+        }
+        final String appliedText = aiAppliedText;
+        aiAppliedText = null;
+        if (original.equals(appliedText)) {
+            return false;
+        }
+        updateAiAlways();
+        setAiBusy(true);
+        aiReqId = AiAlways.request(currentAccount, new SpannableStringBuilder(text), AiAlways.get(currentAccount, aiDialogId()), (result, err) -> {
+            aiReqId = 0;
+            if (!aiBusy) {
+                return;
+            }
+            setAiBusy(false);
+            if (destroyed || messageEditText == null || !original.equals(messageEditText.getText().toString())) {
+                return;
+            }
+            if (result == null) {
+                if (parentFragment != null) {
+                    BulletinFactory.of(parentFragment).createSimpleBulletin(R.raw.error, getString(R.string.MurkaAiRewriteFailed)).show();
+                }
+                return;
+            }
+            setAiText(result);
+            aiBypass = true;
+            try {
+                sendMessage();
+            } finally {
+                aiBypass = false;
+            }
+        });
+        return true;
+    }
+
+    private void setAiBusy(boolean busy) {
+        aiBusy = busy;
+        if (sendButton != null && sendButton.aiFx != null) {
+            sendButton.aiFx.setHold(busy);
+            sendButton.aiFx.setBusy(busy);
+        }
+    }
+
+    private void cancelAiRewrite() {
+        if (aiReqId != 0) {
+            ConnectionsManager.getInstance(currentAccount).cancelRequest(aiReqId, true);
+            aiReqId = 0;
+        }
+        if (aiBusy) {
+            setAiBusy(false);
+        }
+    }
+
+    private Drawable createAiMenuIcon() {
+        final AiButtonDrawable drawable = new AiButtonDrawable(getContext());
+        AndroidUtilities.runOnUIThread(drawable::animate, 160);
+        return drawable;
+    }
+    // MurkaGram <--
+
     public boolean sendMessage() {
+        if (aiAlwaysIntercept()) { // MurkaGram: сначала переписать, отправка — после ответа
+            return true;
+        }
+        if (richDraftActive && !UserConfig.getInstance(currentAccount).isPremium()) { // MurkaGram: статьи отправляет только Premium
+            RichEditor.openConversionSheet(getContext(), this::openRichEditorWithoutFormatting, () -> {
+                if (parentFragment != null) {
+                    parentFragment.presentFragment(new PremiumPreviewFragment("rich_editor"));
+                }
+            }, new ModernThemeAdapter(resourcesProvider));
+            return true;
+        }
         if (isInScheduleMode()) {
             AlertsCreator.createScheduleDatePickerDialog(parentActivity, parentFragment.getDialogId(), new AlertsCreator.ScheduleDatePickerDelegate() {
                 @Override
@@ -6863,6 +7266,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                 }, 100);
                 millisecondsRecorded = 0;
+                return;
+            }
+            if (richDraftActive && richDraftMessage != null) { // MurkaGram: черновик-статья
+                sendRichDraft(notify, scheduleDate, scheduleRepeatPeriod, payStars);
                 return;
             }
             CharSequence message = messageEditText == null ? "" : messageEditText.getTextToUse();
@@ -7127,7 +7534,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (parentFragment == null || !ChatObject.isChannelAndNotMegaGroup(parentFragment.getCurrentChat())) {
             return;
         }
-        BulletinFactory.of(parentFragment).createCaptionLimitBulletin(MessagesController.getInstance(currentAccount).captionLengthLimitPremium, () -> {
+        BulletinFactory.of(parentFragment).createCaptionLimitBulletin(MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get(), () -> {
             if (parentFragment != null) {
                 parentFragment.presentFragment(new PremiumPreviewFragment("caption_limit"));
             }
@@ -7221,7 +7628,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 } catch (Exception ignored) {}
             }
 
-            if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).captionLengthLimitPremium > codePointCount) {
+            if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get() > codePointCount) {
                 showCaptionLimitBulletin();
             }
             return;
@@ -7499,6 +7906,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
 
                     if (attachLayout != null) {
+                        attachTypingShown = false; // MurkaGram
                         runningAnimation2 = new AnimatorSet();
                         ArrayList<Animator> animators = new ArrayList<>();
                         animators.add(ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_ALPHA, 0.0f));
@@ -7628,6 +8036,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         expandStickersButton.setVisibility(GONE);
                     }
                     if (attachLayout != null) {
+                        attachTypingShown = false; // MurkaGram
                         attachLayout.setVisibility(GONE);
                         if (delegate != null && getVisibility() == VISIBLE) {
                             delegate.onAttachButtonHidden();
@@ -7651,9 +8060,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                 }
             }
-        } else if (message.length() > 0 || forceShowSendButton || audioToSend != null || videoToSendMessageObject != null || slowModeTimer == Integer.MAX_VALUE && !isInScheduleMode() || isLiveComment && getStarsPrice() > 0) {
+        } else if (message.length() > 0 || forceShowSendButton || richDraftActive /* MurkaGram */ || audioToSend != null || videoToSendMessageObject != null || slowModeTimer == Integer.MAX_VALUE && !isInScheduleMode() || isLiveComment && getStarsPrice() > 0) {
             shownSendButton = true;
             final String caption = messageEditText == null ? null : messageEditText.getCaption();
+            final boolean attachStays = isAttachShownWhileTyping(caption); // MurkaGram
             boolean showBotButton = caption != null && (getSendButtonInternal().getVisibility() == VISIBLE || expandStickersButton != null && expandStickersButton.getVisibility() == VISIBLE);
             boolean showSendButton = caption == null && (cancelBotButton.getVisibility() == VISIBLE || expandStickersButton != null && expandStickersButton.getVisibility() == VISIBLE);
             int color;
@@ -7685,8 +8095,14 @@ public class ChatActivityEnterView extends FrameLayout implements
                     if (attachLayout != null) {
                         runningAnimation2 = new AnimatorSet();
                         ArrayList<Animator> animators = new ArrayList<>();
-                        animators.add(ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_ALPHA, 0.0f));
-                        animators.add(ObjectAnimator.ofFloat(attachLayout, View.SCALE_X, 0.0f));
+                        // MurkaGram: скрепка не уходит из поля при наборе текста
+                        attachTypingShown = attachStays;
+                        if (attachStays) {
+                            addAttachTypingAnimators(animators);
+                        } else {
+                            animators.add(ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_ALPHA, 0.0f));
+                            animators.add(ObjectAnimator.ofFloat(attachLayout, View.SCALE_X, 0.0f));
+                        }
                         boolean hasScheduled = delegate != null && delegate.hasScheduledMessages();
                         scheduleButtonHidden = true;
                         if (scheduledButton != null) {
@@ -7708,7 +8124,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                             @Override
                             public void onAnimationEnd(Animator animation) {
                                 if (animation.equals(runningAnimation2)) {
-                                    attachLayout.setVisibility(GONE);
+                                    if (!attachStays) { // MurkaGram
+                                        attachLayout.setVisibility(GONE);
+                                    }
                                     if (hasScheduled && scheduledButton != null) {
                                         scheduledButton.setVisibility(GONE);
                                     }
@@ -7724,7 +8142,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                             }
                         });
                         runningAnimation2.start();
-                        updateFieldRight(0);
+                        updateFieldRight(attachStays ? ATTACH_VISIBLE_TYPING : 0); // MurkaGram
                         if (delegate != null && getVisibility() == VISIBLE) {
                             delegate.onAttachButtonHidden();
                         }
@@ -7836,11 +8254,24 @@ public class ChatActivityEnterView extends FrameLayout implements
                         expandStickersButton.setVisibility(GONE);
                     }
                     if (attachLayout != null) {
-                        attachLayout.setVisibility(GONE);
+                        // MurkaGram: скрепка не уходит из поля при наборе текста
+                        attachTypingShown = attachStays;
+                        if (attachStays) {
+                            if (runningAnimation2 != null) {
+                                runningAnimation2.cancel();
+                                runningAnimation2 = null;
+                            }
+                            setAttachTypingProgress(1.0f);
+                            attachLayoutAlpha = 1.0f;
+                            updateAttachLayoutParams();
+                            attachLayout.setScaleX(1.0f);
+                        } else {
+                            attachLayout.setVisibility(GONE);
+                        }
                         if (delegate != null && getVisibility() == VISIBLE) {
                             delegate.onAttachButtonHidden();
                         }
-                        updateFieldRight(0);
+                        updateFieldRight(attachStays ? ATTACH_VISIBLE_TYPING : 0); // MurkaGram
                     }
                     scheduleButtonHidden = true;
                     if (scheduledButton != null) {
@@ -7854,6 +8285,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                         scheduledButton.setTranslationX(dp(botButton != null && botButton.getVisibility() == VISIBLE ? 96 : DEFAULT_HEIGHT) - dp(giftButton != null && giftButton.getVisibility() == VISIBLE ? DEFAULT_HEIGHT : 0));
                     }
                 }
+            } else if (attachLayout != null && attachStays != attachTypingShown) { // MurkaGram: кнопка отправки уже видна, меняется только скрепка
+                switchAttachWhileTyping(attachStays);
             }
         } else if (emojiView != null && emojiViewVisible && (stickersTabOpen || emojiTabOpen && searchingType == 2) && !AndroidUtilities.isInMultiwindow && !isLiveComment) {
             if (animated) {
@@ -7876,6 +8309,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                     ArrayList<Animator> animators = new ArrayList<>();
                     animators.add(ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_ALPHA, 1.0f));
                     animators.add(ObjectAnimator.ofFloat(attachLayout, View.SCALE_X, 1.0f));
+                    attachTypingShown = false; // MurkaGram
+                    animators.add(ObjectAnimator.ofFloat(attachLayout, ATTACH_TYPING_PROGRESS, 0.0f)); // MurkaGram
                     boolean hasScheduled = delegate != null && delegate.hasScheduledMessages();
                     scheduleButtonHidden = false;
                     if (hasScheduled) {
@@ -7998,6 +8433,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                         delegate.onAttachButtonShow();
                     }
                     attachLayout.setVisibility(VISIBLE);
+                    attachTypingShown = false; // MurkaGram
+                    setAttachTypingProgress(0.0f); // MurkaGram
                     updateFieldRight(1);
                 }
                 scheduleButtonHidden = false;
@@ -8047,6 +8484,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                     ArrayList<Animator> animators = new ArrayList<>();
                     animators.add(ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_ALPHA, 1.0f));
                     animators.add(ObjectAnimator.ofFloat(attachLayout, View.SCALE_X, 1.0f));
+                    attachTypingShown = false; // MurkaGram
+                    animators.add(ObjectAnimator.ofFloat(attachLayout, ATTACH_TYPING_PROGRESS, 0.0f)); // MurkaGram
                     boolean hasScheduled = delegate != null && delegate.hasScheduledMessages();
                     scheduleButtonHidden = false;
                     if (hasScheduled) {
@@ -8185,6 +8624,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                     updateAttachLayoutParams();
                     attachLayout.setScaleX(1.0f);
                     attachLayout.setVisibility(VISIBLE);
+                    attachTypingShown = false; // MurkaGram
+                    setAttachTypingProgress(0.0f); // MurkaGram
                     updateFieldRight(1);
                 }
                 scheduleButtonHidden = false;
@@ -8213,6 +8654,66 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
     }
 
+    // MurkaGram: скрепка в поле при наборе текста -->
+    private static final int ATTACH_VISIBLE_TYPING = 3;
+
+    private boolean isAttachShownWhileTyping(String caption) {
+        return attachLayout != null && parentFragment != null && !isStories && !isLiveComment && editingBusinessLink == null &&
+            caption == null && audioToSend == null && videoToSendMessageObject == null &&
+            (slowModeTimer != Integer.MAX_VALUE || isInScheduleMode());
+    }
+
+    private void setAttachTypingProgress(float progress) {
+        attachTypingProgress = progress;
+        updateAttachLayoutTranslation();
+        if (attachLayout != null) {
+            attachLayout.invalidate();
+        }
+    }
+
+    private void addAttachTypingAnimators(ArrayList<Animator> animators) {
+        if (attachLayout.getVisibility() != VISIBLE) {
+            setAttachTypingProgress(1.0f);
+            attachLayoutAlpha = 0.0f;
+            updateAttachLayoutParams();
+            attachLayout.setScaleX(0.0f);
+        }
+        animators.add(ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_ALPHA, 1.0f));
+        animators.add(ObjectAnimator.ofFloat(attachLayout, View.SCALE_X, 1.0f));
+        animators.add(ObjectAnimator.ofFloat(attachLayout, ATTACH_TYPING_PROGRESS, 1.0f));
+    }
+
+    private void switchAttachWhileTyping(boolean show) {
+        attachTypingShown = show;
+        if (runningAnimation2 != null) {
+            runningAnimation2.cancel();
+        }
+        final AnimatorSet animation = runningAnimation2 = new AnimatorSet();
+        ArrayList<Animator> animators = new ArrayList<>();
+        if (show) {
+            addAttachTypingAnimators(animators);
+        } else {
+            animators.add(ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_ALPHA, 0.0f));
+            animators.add(ObjectAnimator.ofFloat(attachLayout, View.SCALE_X, 0.0f));
+        }
+        animation.playTogether(animators);
+        animation.setDuration(100);
+        animation.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animator) {
+                if (runningAnimation2 == animation) {
+                    if (!show) {
+                        attachLayout.setVisibility(GONE);
+                    }
+                    runningAnimation2 = null;
+                }
+            }
+        });
+        animation.start();
+        updateFieldRight(show ? ATTACH_VISIBLE_TYPING : 0);
+    }
+    // MurkaGram <--
+
     private void setSlowModeButtonVisible(boolean visible) {
         slowModeButton.setVisibility(visible ? VISIBLE : GONE);
         int padding = visible ? dp(slowModeButton.isPremiumMode ? 26 : 16) : 0;
@@ -8231,6 +8732,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         int oldRightMargin = layoutParams.rightMargin;
         if (isStories && isLiveComment) {
             layoutParams.rightMargin = dp(suggestButtonVisible ? 50 : 2) + Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT));
+        } else if (attachVisible == ATTACH_VISIBLE_TYPING) { // MurkaGram: справа от текста только скрепка
+            layoutParams.rightMargin = dp(50) + Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT));
         } else if (attachVisible == 1 || attachVisible == 2/* && layoutParams.rightMargin != dp(2)*/) {
             if (botButton != null && botButton.getVisibility() == VISIBLE && scheduledButton != null && scheduledButton.getVisibility() == VISIBLE && attachLayout != null && attachLayout.getVisibility() == VISIBLE) {
                 layoutParams.rightMargin = dp(146);
@@ -8253,6 +8756,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (oldRightMargin != layoutParams.rightMargin) {
             messageEditText.setLayoutParams(layoutParams);
         }
+        updateAttachLayoutTranslation(); // MurkaGram
         if (recordedAudioPanel != null) {
             FrameLayout.LayoutParams layoutParams2 = (FrameLayout.LayoutParams) recordedAudioPanel.getLayoutParams();
             layoutParams2.rightMargin = editingMessageObject == null ? Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT)) : 0;
@@ -8509,7 +9013,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 recordPannelAnimation.cancel();
             }
             if (messageEditText != null) {
-                messageEditText.setVisibility(View.VISIBLE);
+                messageEditText.setVisibility(richDraftActive ? View.GONE : View.VISIBLE); // MurkaGram: черновик-статья
             }
 
             runningAnimationAudio = new AnimatorSet();
@@ -9274,6 +9778,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             audioVideoButtonContainer.setVisibility(GONE);
             if (attachLayout != null) {
                 attachLayout.setVisibility(GONE);
+                attachTypingShown = false; // MurkaGram
             }
             sendButtonContainer.setVisibility(GONE);
             if (scheduledButton != null) {
@@ -9476,6 +9981,10 @@ public class ChatActivityEnterView extends FrameLayout implements
             cancelBotButton.setVisibility(GONE);
             audioVideoButtonContainer.setVisibility(GONE);
             attachLayout.setVisibility(GONE);
+            attachTypingShown = false; // MurkaGram
+            if (lastAttachVisible == ATTACH_VISIBLE_TYPING) {
+                lastAttachVisible = 0;
+            }
             sendButtonContainer.setVisibility(GONE);
             if (scheduledButton != null) {
                 scheduledButton.setVisibility(GONE);
@@ -9536,6 +10045,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 attachLayoutAlpha = 1.0f;
                 updateAttachLayoutParams();
                 attachLayout.setVisibility(VISIBLE);
+                setAttachTypingProgress(0.0f); // MurkaGram
                 audioVideoButtonContainer.setScaleX(1.0f);
                 audioVideoButtonContainer.setScaleY(1.0f);
                 audioVideoButtonContainer.setAlpha(1.0f);
@@ -9571,6 +10081,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         updateFieldHint(true);
         updateSendAsButton(true);
+        updateRichDraftPreview(); // MurkaGram: во время редактирования черновик-статья скрыт
+        updateAiButton();
+        updateRichButton();
     }
 
     @Nullable
@@ -9942,6 +10455,316 @@ public class ChatActivityEnterView extends FrameLayout implements
         return null;
     }
 
+    // MurkaGram: полноэкранный редактор 13.4 (org.telegram.ui.iv.RichEditor в MurkaHostActivity) -->
+    private boolean shouldShowRichButton() {
+        return !destroyed && messageEditText != null && (richDraftActive || messageEditText.getLineCount() > 2 && !TextUtils.isEmpty(messageEditText.getText().toString().trim())) &&
+            parentFragment != null && !parentFragment.isSecretChat() && !isStories && editingMessageObject == null && audioToSend == null && videoToSendMessageObject == null &&
+            MessagesController.getInstance(currentAccount).richEditorAvailable();
+    }
+
+    private void updateRichButton() {
+        final boolean show = shouldShowRichButton();
+        if (richButtonShown == show) {
+            return;
+        }
+        richButtonShown = show;
+        if (richButton == null) {
+            richButton = new ImageView(getContext());
+            richButton.setImageResource(R.drawable.iv_fullscreen);
+            richButton.setScaleType(ImageView.ScaleType.CENTER);
+            richButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_glass_defaultIcon), PorterDuff.Mode.MULTIPLY));
+            richButton.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP, dp(16)));
+            richButton.setContentDescription(getString(R.string.ArticleEditor));
+            ScaleStateListAnimator.apply(richButton);
+            richButton.setOnClickListener(v -> openRichEditor());
+            richButton.setAlpha(0.0f);
+            richButton.setScaleX(0.6f);
+            richButton.setScaleY(0.6f);
+            // над кнопкой отправки; кнопка нейросети - слева
+            textFieldContainer.addView(richButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, 42, Gravity.TOP | Gravity.RIGHT, 0, 0, 0, 0));
+        }
+        richButton.setVisibility(View.VISIBLE);
+        richButton.animate()
+            .alpha(show ? 1.0f : 0.0f)
+            .scaleX(show ? 1.0f : 0.6f)
+            .scaleY(show ? 1.0f : 0.6f)
+            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+            .setDuration(420)
+            .withEndAction(() -> {
+                if (!richButtonShown) {
+                    richButton.setVisibility(View.GONE);
+                }
+            })
+            .start();
+    }
+
+    public void openRichEditor() {
+        createMessageEditText(); // MurkaGram: из меню «скрепка» редактор открывается и с пустым полем
+        if (messageEditText == null || parentFragment == null) return;
+        if (!MessagesController.getInstance(currentAccount).richEditorAvailable()) return;
+        final RichEditor editor;
+        if (richDraftMessage != null) {
+            editor = new RichEditor(richDraftMessage);
+        } else {
+            final CharSequence fieldText = messageEditText.getText();
+            final CharSequence initialText = parseFieldMarkdown(fieldText);
+            editor = new RichEditor(initialText);
+            if (initialText == fieldText) {
+                int selStart = messageEditText.getSelectionStart();
+                int selEnd = messageEditText.getSelectionEnd();
+                if (selStart < 0) selStart = messageEditText.length();
+                if (selEnd < 0) selEnd = selStart;
+                editor.setInitialSelection(selStart, selEnd);
+            }
+        }
+        presentRichEditor(editor);
+    }
+
+    private void openRichEditorWithoutFormatting() {
+        final TL_iv.RichMessage rich = richDraftMessage;
+        if (rich == null || messageEditText == null || parentFragment == null) return;
+        if (!MessagesController.getInstance(currentAccount).richEditorAvailable()) {
+            sendRichDraftAsSimpleMessage();
+            return;
+        }
+        // open with the rich draft, then convert to simple right away (undo restores the formatting)
+        presentRichEditor(new RichEditor(rich).convertToSimpleOnOpen());
+    }
+
+    private void presentRichEditor(RichEditor editor) {
+        editor.setResourceProvider(new ModernThemeAdapter(resourcesProvider));
+        editor.setChat(new ClassicRichEditorChat(parentFragment));
+        editor.setOnCleared(() -> {
+            if (messageEditText != null) {
+                messageEditText.setText("");
+            }
+        });
+        editor.setOnSent(() -> {
+            if (messageEditText != null) {
+                messageEditText.setText("");
+            }
+            clearRichDraft(); // the chat was paused with this text and would show it again
+            checkSendButton(true);
+        });
+        MurkaHostActivity.open(parentActivity != null ? parentActivity : parentFragment.getParentActivity(), editor);
+    }
+
+    private CharSequence parseFieldMarkdown(CharSequence text) {
+        if (TextUtils.isEmpty(text) || TextUtils.indexOf(text, '`') < 0) {
+            return text;
+        }
+        try {
+            final CharSequence[] message = new CharSequence[]{ new SpannableStringBuilder(text) };
+            final ArrayList<TLRPC.MessageEntity> entities = MediaDataController.getInstance(currentAccount).getEntities(message, true);
+            if (entities == null || entities.isEmpty()) {
+                return text;
+            }
+            final SpannableStringBuilder spanned = new SpannableStringBuilder(message[0]);
+            MessageObject.addEntitiesToText(spanned, entities, false, false, false, false);
+            return spanned;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return text;
+        }
+    }
+
+    // черновик с форматированием статьи: вместо поля ввода - его предпросмотр
+    @Override
+    public void setRichDraftPreview(TL_iv.RichMessage rich) {
+        if (destroyed) return;
+        if (!MessagesController.getInstance(currentAccount).richEditorAvailable()) {
+            rich = null;
+        }
+        if (rich == null && richDraftMessage == null) return;
+        richDraftMessage = rich;
+        updateRichDraftPreview();
+    }
+
+    private void createRichDraftPreview() {
+        if (richDraftPreview != null) return;
+        richDraftPreview = new RichMessageLayout.PreviewView(getContext(), currentAccount, new ModernThemeAdapter(resourcesProvider));
+        richDraftPreview.setAllowActions(false);
+        richDraftPreview.setMaxHeight(dp(150));
+        richDraftPreview.setMinHeight(dp(DEFAULT_HEIGHT + DEFAULT_HEIGHT));
+        richDraftPreview.setVisibility(View.GONE);
+        richDraftPreview.setPadding(dp(8), dp(9), dp(8), dp(10));
+        richDraftPreview.setOnClickListener(v -> openRichEditor());
+        messageEditTextContainer.addView(richDraftPreview, 2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 52 - 8, 0, 50 - 8, 1.5f));
+
+        deleteRichDraftButton = new ImageView(getContext());
+        deleteRichDraftButton.setScaleType(ImageView.ScaleType.CENTER);
+        deleteRichDraftButton.setImageResource(R.drawable.menu_delete_old);
+        deleteRichDraftButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_glass_defaultIcon), PorterDuff.Mode.SRC_IN));
+        deleteRichDraftButton.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP, dp(19)));
+        deleteRichDraftButton.setVisibility(View.GONE);
+        deleteRichDraftButton.setContentDescription(getString(R.string.ArticleDeleteDraft));
+        deleteRichDraftButton.setOnClickListener(v -> new AlertDialog.Builder(getContext(), resourcesProvider)
+            .setTitle(getString(R.string.ArticleDeleteDraftTitle))
+            .setMessage(getString(R.string.ArticleDeleteDraftMessage))
+            .setNegativeButton(getString(R.string.Cancel), null)
+            .setPositiveButton(getString(R.string.Delete), (di, w) -> {
+                clearRichDraft();
+                if (messageEditText != null) {
+                    messageEditText.setText("");
+                }
+            })
+            .makeRed(AlertDialog.BUTTON_POSITIVE)
+            .show());
+        messageEditTextContainer.addView(deleteRichDraftButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.LEFT, 3, 0, 0, 0));
+    }
+
+    private void updateRichDraftPreview() {
+        final boolean wasActive = richDraftActive;
+        final boolean active = richDraftMessage != null && editingMessageObject == null;
+        if (!active && !wasActive) return;
+        if (active) {
+            createMessageEditText();
+            createRichDraftPreview();
+            richDraftPreview.set(richDraftMessage);
+        }
+        richDraftActive = active;
+        richDraftPreview.setVisibility(active ? View.VISIBLE : View.GONE);
+        deleteRichDraftButton.setVisibility(active ? View.VISIBLE : View.GONE);
+        emojiButton.setVisibility(active ? View.GONE : View.VISIBLE);
+        if (messageEditText != null) {
+            messageEditText.setVisibility(active ? View.GONE : View.VISIBLE);
+        }
+        updateAiButton();
+        updateRichButton();
+        if (wasActive != active) {
+            checkSendButton(true);
+        }
+    }
+
+    private void sendRichDraftAsSimpleMessage() {
+        final TL_iv.RichMessage rich = richDraftMessage;
+        if (rich == null || messageEditText == null) return;
+        final SpannableStringBuilder simple = new SpannableStringBuilder(RichMessageConvert.toCharSequence(rich));
+        Emoji.replaceEmoji(simple, messageEditText.getPaint().getFontMetricsInt(), false, null);
+        final AnimatedEmojiSpan[] emoji = simple.getSpans(0, simple.length(), AnimatedEmojiSpan.class);
+        if (emoji != null) {
+            for (AnimatedEmojiSpan span : emoji) {
+                span.applyFontMetrics(messageEditText.getPaint().getFontMetricsInt(), AnimatedEmojiDrawable.getCacheTypeForEnterView());
+            }
+        }
+        QuoteSpan.normalizeQuotes(simple);
+        clearRichDraft();
+        setFieldText(simple);
+        sendMessage();
+    }
+
+    // Sends non-lossy rich editor content as a simple message through the normal composer pipeline
+    // (used when a non-premium user sends content that has no rich-only formatting).
+    public void sendConvertedRichAsSimple(CharSequence simpleText, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
+        createMessageEditText();
+        if (messageEditText == null) return;
+        final SpannableStringBuilder simple = new SpannableStringBuilder(simpleText == null ? "" : simpleText);
+        Emoji.replaceEmoji(simple, messageEditText.getPaint().getFontMetricsInt(), false, null);
+        final AnimatedEmojiSpan[] emoji = simple.getSpans(0, simple.length(), AnimatedEmojiSpan.class);
+        if (emoji != null) {
+            for (AnimatedEmojiSpan span : emoji) {
+                span.applyFontMetrics(messageEditText.getPaint().getFontMetricsInt(), AnimatedEmojiDrawable.getCacheTypeForEnterView());
+            }
+        }
+        QuoteSpan.normalizeQuotes(simple);
+        clearRichDraft();
+        setFieldText(simple);
+        sendMessageInternal(notify, scheduleDate, scheduleRepeatPeriod, 0, true);
+    }
+
+    private void sendRichDraft(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars) {
+        final TL_iv.RichMessage rich = richDraftMessage;
+        if (rich == null) {
+            return;
+        }
+        SendMessagesHelper.prepareSendingArticle(
+            accountInstance,
+            rich.blocks,
+            rich.photos,
+            rich.documents,
+            null,
+            false,
+            dialog_id,
+            replyingMessageObject,
+            getThreadMessage(),
+            replyingQuote,
+            notify,
+            scheduleDate,
+            scheduleRepeatPeriod,
+            parentFragment != null ? parentFragment.getMessageChatSendParams() : null,
+            effectId,
+            getSendMonoForumPeerId(),
+            payStars
+        );
+        sendButton.setEffect(effectId = 0);
+        messageEditText.setText("");
+        clearRichDraft();
+        if (delegate != null) {
+            delegate.onMessageSend(null, notify, scheduleDate, scheduleRepeatPeriod, payStars);
+        }
+        checkSendButton(true);
+    }
+
+    // RichEditor sent a message itself: let the chat hide the reply panel, as after any other send.
+    public void onRichEditorSent(boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
+        if (delegate != null && !destroyed) {
+            delegate.onMessageSend(null, notify, scheduleDate, scheduleRepeatPeriod, 0);
+        }
+    }
+
+    public void clearRichDraft() {
+        if (parentFragment != null) {
+            MediaDataController.getInstance(currentAccount).saveDraft(
+                parentFragment.getDialogId(),
+                parentFragment.getDraftThreadId(),
+                "",
+                null,
+                null,
+                null,
+                null,
+                0,
+                false,
+                true,
+                null
+            );
+        }
+        setRichDraftPreview(null);
+    }
+
+    public void saveRichDraft(TL_iv.RichMessage rich) {
+        if (parentFragment != null) {
+            MediaDataController.getInstance(currentAccount).saveDraft(parentFragment.getDialogId(), parentFragment.getDraftThreadId(), "", null, null, null, null, 0, false, false, rich);
+        }
+        setRichDraftPreview(rich);
+    }
+
+    public void applyConvertedSimpleDraft(CharSequence simple) {
+        createMessageEditText();
+        if (messageEditText == null) return;
+        final SpannableStringBuilder text = new SpannableStringBuilder(simple == null ? "" : simple);
+        Emoji.replaceEmoji(text, messageEditText.getPaint().getFontMetricsInt(), false, null);
+        final AnimatedEmojiSpan[] emoji = text.getSpans(0, text.length(), AnimatedEmojiSpan.class);
+        if (emoji != null) {
+            for (AnimatedEmojiSpan span : emoji) {
+                span.applyFontMetrics(messageEditText.getPaint().getFontMetricsInt(), AnimatedEmojiDrawable.getCacheTypeForEnterView());
+            }
+        }
+        QuoteSpan.normalizeQuotes(text);
+        if (parentFragment != null) {
+            final CharSequence[] msg = { new SpannableStringBuilder(text) };
+            final ArrayList<TLRPC.MessageEntity> entities = MediaDataController.getInstance(currentAccount).getEntities(msg, true, false);
+            MediaDataController.getInstance(currentAccount).saveDraft(parentFragment.getDialogId(), parentFragment.getDraftThreadId(), msg[0], entities, null, null, null, 0, false, false, null);
+        }
+        setRichDraftPreview(null);
+
+        if (messageEditText.getText() != null) {
+            messageEditText.getText().clear();
+        }
+        setFieldText(text);
+    }
+
+    // MurkaGram <--
+
     public void updateGiftButton(boolean animated) {
 
         final TLRPC.UserFull userInfo = getParentFragment() == null ? null : getParentFragment().getCurrentUserInfo();
@@ -9958,8 +10781,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             (
                 (
                     !user.premium &&
-                    MessagesController.getInstance(currentAccount).giftAttachMenuIcon &&
-                    MessagesController.getInstance(currentAccount).giftTextFieldIcon &&
+                    MessagesController.getInstance(currentAccount).config.giftAttachMenuIcon.get() &&
+                    MessagesController.getInstance(currentAccount).config.giftTextFieldIcon.get() &&
                     MessagesController.getInstance(currentAccount).getMainSettings().getBoolean("show_gift_for_" + parentFragment.getDialogId(), true)
                 ) || (
                     BirthdayController.isToday(userInfo.birthday) &&
@@ -10050,6 +10873,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (birthdayHint != null) {
             birthdayHint.hide();
         }
+        if (aiHint != null) { // MurkaGram
+            aiHint.hide();
+        }
     }
 
     public void updateScheduleButton(boolean animated) {
@@ -10067,7 +10893,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 notifyButton.setImageDrawable(notifySilentDrawable);
             }
             if (attachLayout != null) {
-                updateFieldRight(attachLayout.getVisibility() == VISIBLE ? 1 : 0);
+                updateFieldRight(attachTypingShown ? ATTACH_VISIBLE_TYPING : attachLayout.getVisibility() == VISIBLE ? 1 : 0); // MurkaGram
             }
         }
         boolean hasScheduled = delegate != null && !isInScheduleMode() && delegate.hasScheduledMessages();
@@ -10380,7 +11206,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 AndroidUtilities.updateViewVisibilityAnimated(botButton, show, 0.1f, true);
             }
         }
-        updateFieldRight(botButton != null && botButton.getVisibility() == VISIBLE && TextUtils.isEmpty(messageEditText == null ? "" : AndroidUtilities.getTrimmedString(messageEditText.getTextToUse())) ? 2 : lastAttachVisible);
+        updateFieldRight(!attachTypingShown /* MurkaGram */ && botButton != null && botButton.getVisibility() == VISIBLE && TextUtils.isEmpty(messageEditText == null ? "" : AndroidUtilities.getTrimmedString(messageEditText.getTextToUse())) ? 2 : lastAttachVisible);
         attachLayout.setPivotX(dp((botButton == null || botButton.getVisibility() == GONE) && (notifyButton == null || notifyButton.getVisibility() == GONE) ? DEFAULT_HEIGHT : 96));
     }
 
@@ -11959,7 +12785,11 @@ public class ChatActivityEnterView extends FrameLayout implements
     @SuppressWarnings("unchecked")
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.emojiLoaded) {
+        if (id == NotificationCenter.aiChatStyleUpdated) { // MurkaGram
+            if (account == currentAccount && args.length > 0 && (long) args[0] == aiDialogId()) {
+                updateAiAlways();
+            }
+        } else if (id == NotificationCenter.emojiLoaded) {
             if (emojiView != null) {
                 emojiView.invalidateViews();
             }
@@ -13136,6 +13966,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                 ((MarginLayoutParams) messageEditText.getLayoutParams()).leftMargin = dp(50);
             }
         }
+        if (richDraftPreview != null) { // MurkaGram
+            final int emojiMargin = ((MarginLayoutParams) emojiButton.getLayoutParams()).leftMargin;
+            ((MarginLayoutParams) deleteRichDraftButton.getLayoutParams()).leftMargin = emojiMargin;
+            ((MarginLayoutParams) richDraftPreview.getLayoutParams()).leftMargin = emojiMargin + dp(41);
+        }
         updateBotCommandsMenuContainerTopPadding();
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
 
@@ -13346,9 +14181,16 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private void updateAttachLayoutParams() {
         if (attachLayout != null) {
-            attachLayout.setTranslationX(attachLayoutPaddingTranslationX + attachLayoutTranslationX);
+            updateAttachLayoutTranslation(); // MurkaGram
             attachLayout.setAlpha(attachLayoutAlpha * attachLayoutPaddingAlpha);
             attachLayout.setVisibility(attachLayout.getAlpha() > 0 ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    // MurkaGram: широкая кнопка отправки (платные сообщения) сдвигает скрепку влево
+    private void updateAttachLayoutTranslation() {
+        if (attachLayout != null) {
+            attachLayout.setTranslationX(attachLayoutPaddingTranslationX + attachLayoutTranslationX - (sendButton != null ? attachTypingProgress * Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT)) : 0));
         }
     }
 
@@ -13592,6 +14434,12 @@ public class ChatActivityEnterView extends FrameLayout implements
         private final AnimatedTextView.AnimatedTextDrawable count = new AnimatedTextView.AnimatedTextDrawable(true, true, true);
         private float countBounceScale = 1f;
 
+        public AiAlways.SendFx aiFx; // MurkaGram: искры/волна авто-переписывания
+
+        public boolean isAiFxAllowed() { // MurkaGram
+            return true;
+        }
+
         private final AnimatedFloat appear = new AnimatedFloat(this, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
         public void appear() {
             appear.force(0);
@@ -13615,6 +14463,10 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (isNewDesignSendButton) {
                 checkBackgroundRect();
                 canvas.drawRoundRect(backgroundRect, dp(RADIUS), dp(RADIUS), backgroundPaint);
+            }
+            final boolean aiFxOn = aiFx != null && isAiFxAllowed() && isNewDesignSendButton && starsPrice <= 0 && Math.abs(backgroundRect.width() - backgroundRect.height()) < 1; // MurkaGram
+            if (aiFxOn) {
+                aiFx.drawUnder(canvas, backgroundRect, backgroundPaint.getColor()); // MurkaGram
             }
 
             final boolean inactive = isInactive();
@@ -13651,6 +14503,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 drawable.setAlpha((int) (0xFF * (1.0f - priceProgress)));
                 drawable.draw(canvas);
                 canvas.restore();
+            }
+            if (aiFxOn && openProgress < 1) {
+                aiFx.drawOver(canvas, backgroundRect, drawableColor, backgroundPaint.getColor()); // MurkaGram
             }
             final float right = lerp(lerp(getMeasuredWidth() - getMeasuredHeight() / 2.0f, getMeasuredWidth() - dp(4), openProgress) - circlePadX, getMeasuredWidth() - dp(9), priceProgress);
             final float cy = lerp(getMeasuredHeight() - circlePadY - dp(4) - getCircleSize() / 2, getMeasuredHeight() - dp(24), priceProgress);

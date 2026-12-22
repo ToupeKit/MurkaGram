@@ -247,7 +247,7 @@ public class PollCreateActivity extends BaseFragment implements NotificationCent
     public PollCreateActivity(ChatActivity chatActivity, boolean todo, Boolean quiz) {
         super();
         this.todo = todo;
-        this.maxAnswersCount = todo ? getMessagesController().todoItemsMax : getMessagesController().config.pollAnswersMax.get(); // MurkaGram: core-13
+        this.maxAnswersCount = todo ? getMessagesController().config.todoItemsMax.get() : getMessagesController().config.pollAnswersMax.get(); // MurkaGram: core-13
         answers = new CharSequence[maxAnswersCount];
         answersChecks = new boolean[maxAnswersCount];
         parentFragment = chatActivity;

@@ -120,7 +120,7 @@ public class FlashViews {
             }
         } else {
             Activity activity = AndroidUtilities.findActivity(context);
-            if (activity == null) activity = LaunchActivity.instance;
+            if (activity == null) activity = org.telegram.messenger.UiEdition.activity();
             if (activity == null || activity.isFinishing()) return;
             final Window window = activity.getWindow();
             if (window == null) return;

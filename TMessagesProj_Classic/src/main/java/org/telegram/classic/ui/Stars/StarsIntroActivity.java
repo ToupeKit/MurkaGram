@@ -712,12 +712,12 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
         items.add(UItem.asCustom(balanceLayout));
 
         if (giftButton != null) {
-            giftButton.setVisibility(getMessagesController().starsGiftsEnabled ? View.VISIBLE : View.GONE);
+            giftButton.setVisibility(getMessagesController().config.starsGiftsEnabled.get() ? View.VISIBLE : View.GONE);
         }
 
         items.add(UItem.asShadow(null));
 
-        if (getMessagesController().starrefConnectAllowed) {
+        if (getMessagesController().config.starrefConnectAllowed.get()) {
             items.add(AffiliateProgramFragment.ColorfulTextCell.Factory.as(BUTTON_AFFILIATE, getThemedColor(Theme.key_color_green), R.drawable.classic_filled_earn_stars, applyNewSpan(getString(R.string.UserAffiliateProgramRowTitle)), getString(R.string.UserAffiliateProgramRowText)));
             items.add(UItem.asShadow(null));
         }
@@ -5096,9 +5096,9 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                 long input_stars = 0;
                 try {
                     input_stars = TextUtils.isEmpty(s) ? 0 : Long.parseLong(s.toString());
-                    if (input_stars > MessagesController.getInstance(UserConfig.selectedAccount).starsPaidPostAmountMax) {
+                    if (input_stars > MessagesController.getInstance(UserConfig.selectedAccount).config.starsPaidPostAmountMax.get()) {
                         ignore = true;
-                        editText.setText(Long.toString(input_stars = MessagesController.getInstance(UserConfig.selectedAccount).starsPaidPostAmountMax));
+                        editText.setText(Long.toString(input_stars = MessagesController.getInstance(UserConfig.selectedAccount).config.starsPaidPostAmountMax.get()));
                         editText.setSelection(editText.getText().length());
                         AndroidUtilities.shakeViewSpring(editTextContainer, shakeDp = -shakeDp);
                     }
@@ -5120,7 +5120,7 @@ public class StarsIntroActivity extends GradientHeaderActivity implements Notifi
                     subPriceView.setText("");
                 } else {
                     subPriceView.animate().alpha(1f).start();
-                    subPriceView.setText("≈" + BillingController.getInstance().formatCurrency((long) (input_stars / 1000.0 * MessagesController.getInstance(UserConfig.selectedAccount).starsUsdWithdrawRate1000), "USD"));
+                    subPriceView.setText("≈" + BillingController.getInstance().formatCurrency((long) (input_stars / 1000.0 * MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdWithdrawRate1000.get()), "USD"));
                 }
             }
         });

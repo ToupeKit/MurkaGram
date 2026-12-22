@@ -1554,9 +1554,9 @@ public class ViewPagerFixed extends FrameLayout {
 
             this.selectorType = tabsSelectorType;
             textCounterPaint.setTextSize(dp(13));
-            textCounterPaint.setTypeface(AndroidUtilities.bold());
+            textCounterPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
             textPaint.setTextSize(dp(tabsSelectorType == 9 ? 14 : 15));
-            textPaint.setTypeface(AndroidUtilities.bold());
+            textPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
             deletePaint.setStyle(Paint.Style.STROKE);
             deletePaint.setStrokeCap(Paint.Cap.ROUND);
             deletePaint.setStrokeWidth(dp(1.5f));

@@ -64,7 +64,7 @@ public class TypefaceSpan extends MetricAffectingSpan {
     }
 
     public boolean isBold() {
-        return typeface == AndroidUtilities.bold();
+        return typeface == AndroidUtilities.murkaRealBold(); // MurkaGram: без учёта «Жирного текста»
     }
 
     public boolean isItalic() {

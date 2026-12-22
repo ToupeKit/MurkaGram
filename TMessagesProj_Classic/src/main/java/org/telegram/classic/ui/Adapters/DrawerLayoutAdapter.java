@@ -41,6 +41,7 @@ import java.util.Collections;
 
 public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter {
 
+    public static final int ID_MURKA_NEWS = 1001; // MurkaGram: «Новости» (13.4), открываются в MurkaHostActivity
     public static final int ID_MURKA_GHOST = 1000; // MurkaGram: пункт «Включить/Выключить режим призрака»
 
     private Context mContext;
@@ -329,12 +330,24 @@ public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter {
         }
         boolean extraAdded = false;
         boolean extraPending = false; // MurkaGram: «profile,status» — extendDrawer и боты после статуса, как в стоке
+        boolean newsHidden = false; // MurkaGram: «Новости» недоступны аккаунту — не оставлять после них лишний разделитель
         ArrayList<String> drawerKeys = MurkaConfig.getDrawerItems();
         for (int k = 0; k < drawerKeys.size(); k++) {
             String key = drawerKeys.get(k);
             switch (key) {
                 case "div":
+                    if (newsHidden && (items.isEmpty() || items.get(items.size() - 1) == null)) { // MurkaGram
+                        newsHidden = false;
+                        break;
+                    }
                     items.add(null); // divider
+                    break;
+                case "news": // MurkaGram
+                    if (MessagesController.getInstance(UserConfig.selectedAccount).newsFeedAllowed()) {
+                        items.add(new Item(ID_MURKA_NEWS, LocaleController.getString(R.string.MurkaDrawerNews), R.drawable.tabs_news_24));
+                    } else {
+                        newsHidden = true;
+                    }
                     break;
                 case "profile":
                     items.add(new Item(16, LocaleController.getString(R.string.MyProfile), R.drawable.classic_left_status_profile));

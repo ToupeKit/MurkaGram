@@ -149,7 +149,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
             addButton.setGravity(Gravity.CENTER);
             ThemeBind.textColor(addButton, Theme.key_featuredStickers_buttonText, resourcesProvider);
             addButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            addButton.setTypeface(AndroidUtilities.bold());
+            addButton.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
             addButton.setBackground(Theme.AdaptiveRipple.filledRectByKey(Theme.key_featuredStickers_addButton, 14));
             addButton.setText(getString(R.string.Add));
             addButton.setPadding(dp(17), 0, dp(17), 0);
@@ -191,7 +191,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
 
         nameTextView = new SimpleTextView(context);
         ThemeBind.textColor(nameTextView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        nameTextView.setTypeface(AndroidUtilities.bold());
+        nameTextView.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_CHAT_LIST)); // MurkaGram
         nameTextView.setTextSize(16);
         nameTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
         addView(nameTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 28 + (checkbox == 2 ? 18 : 0) + additionalPadding : (64 + padding), 10, LocaleController.isRTL ? (64 + padding) : 28 + (checkbox == 2 ? 18 : 0) + additionalPadding, 0));

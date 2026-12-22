@@ -464,7 +464,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 					final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
 					req.call = inputGroupCall;
-					req.limit = getMessagesController().conferenceCallSizeLimit;
+					req.limit = getMessagesController().config.conferenceCallSizeLimit.get();
 					final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
 						progressDialog.dismiss();
 						if (res instanceof TL_phone.groupCall) {
@@ -658,7 +658,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 					final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
 					req.call = inputGroupCall;
-					req.limit = getMessagesController().conferenceCallSizeLimit;
+					req.limit = getMessagesController().config.conferenceCallSizeLimit.get();
 					final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
 						progressDialog.dismiss();
 						if (res instanceof TL_phone.groupCall) {
@@ -1400,7 +1400,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 				case 5: {
 					final TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
 					if (position == createCallInfoRow) {
-						cell.setText(formatPluralStringComma("GroupCallCreateInfo", getMessagesController().conferenceCallSizeLimit));
+						cell.setText(formatPluralStringComma("GroupCallCreateInfo", getMessagesController().config.conferenceCallSizeLimit.get()));
 						cell.setFixedSize(0);
 					} else {
 						cell.setText(null);

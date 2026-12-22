@@ -1569,6 +1569,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         }
 
         WindowManager wm = (WindowManager) parentActivity.getSystemService(Context.WINDOW_SERVICE);
+        AndroidUtilities.murkaKeepMaxRefreshRate(windowLayoutParams); // MurkaGram: this window asks for the top refresh rate itself
         wm.addView(windowView, windowLayoutParams);
         secretDeleteTimer.invalidate();
         isVisible = true;

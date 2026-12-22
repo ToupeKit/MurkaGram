@@ -3621,7 +3621,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             }
             return false;
         }
-        if (botUser.username != null && botUser.username.equalsIgnoreCase(getMessagesController().premiumBotUsername) && invoiceSlug == null || invoiceSlug != null && getMessagesController().premiumInvoiceSlug != null && Objects.equals(invoiceSlug, getMessagesController().premiumInvoiceSlug)) {
+        if (botUser.username != null && botUser.username.equalsIgnoreCase(getMessagesController().config.premiumBotUsername.get()) && invoiceSlug == null || invoiceSlug != null && getMessagesController().config.premiumInvoiceSlug.get() != null && Objects.equals(invoiceSlug, getMessagesController().config.premiumInvoiceSlug.get())) {
             if (parentLayout != null) {
                 for (BaseFragment fragment : new ArrayList<>(parentLayout.getFragmentStack())) {
                     if (fragment instanceof ChatActivity || fragment instanceof PremiumPreviewFragment) {
@@ -4309,7 +4309,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                     AndroidUtilities.runOnUIThread(() -> {
                         Context context = getContext();
                         if (context == null) context = ApplicationLoader.applicationContext;
-                        if (context == null) context = LaunchActivity.instance;
+                        if (context == null) context = org.telegram.messenger.UiEdition.activity();
                         if (context == null) return;
 
                         paymentStatusSent = true;

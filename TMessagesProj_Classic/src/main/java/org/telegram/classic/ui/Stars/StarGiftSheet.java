@@ -831,6 +831,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             .addIf(canSetAsTheme(), R.drawable.classic_msg_colors, getString(R.string.GiftThemesSetIn), this::openSetAsTheme)
             .addIf(canTransfer(), R.drawable.menu_feature_transfer, getString(R.string.Gift2TransferOption), this::openTransfer)
             .addIf(savedStarGift == null && getDialogId() != 0, R.drawable.classic_msg_view_file, getString(R.string.Gift2ViewInProfile), this::openInProfile)
+            .addIf(canDelete(), R.drawable.classic_msg_delete, getString(R.string.Gift2DeleteOption), true, this::deleteGift) // MurkaGram
             .setDrawScrim(false)
             .setOnTopOfScrim()
             .setDimAlpha(0)
@@ -1001,7 +1002,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 final MessagesController m = MessagesController.getInstance(currentAccount);
                 button.setLoading(true);
                 MessagesController.getInstance(currentAccount).getBoostsController().getBoostsStats(did, boostsStatus -> {
-                    if (boostsStatus == null || boostsStatus.level >= m.channelEmojiStatusLevelMin) {
+                    if (boostsStatus == null || boostsStatus.level >= m.config.channelEmojiStatusLevelMin.get()) {
                         button.setLoading(false);
                         toggleWear(true);
                     } else {
@@ -1974,6 +1975,14 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             }
         }
 
+        // MurkaGram: кнопка меню у обычного подарка (для «Удалить подарок»)
+        private boolean showOptions;
+        private boolean optionsViewLight = true;
+        public void setShowOptions(boolean show) {
+            showOptions = show;
+            onSwitchPage(currentPage);
+        }
+
         private PageTransition currentPage = new PageTransition(PAGE_INFO, PAGE_INFO, 1.0f);
         public void onSwitchPage(PageTransition p) {
             currentPage = p;
@@ -1982,8 +1991,19 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             }
             closeView.setAlpha(Math.max(backdrop[0] != null ? p.at(PAGE_WEAR) : 0.0f, backdrop[1] != null ? p.at(PAGE_UPGRADE) : 0.0f));
             closeView.setVisibility(backdrop[0] != null && p.to == PAGE_WEAR || backdrop[1] != null && p.to == PAGE_UPGRADE ? View.VISIBLE : View.GONE);
-            optionsView.setAlpha(lerp(false, backdrop[0] != null, p.at(PAGE_INFO)));
-            optionsView.setVisibility(backdrop[0] != null && p.to == PAGE_INFO ? View.VISIBLE : View.GONE);
+            final boolean hasOptions = backdrop[0] != null || showOptions; // MurkaGram: меню и у обычных подарков, которые можно удалить
+            optionsView.setAlpha(lerp(false, hasOptions, p.at(PAGE_INFO)));
+            optionsView.setVisibility(hasOptions && p.to == PAGE_INFO ? View.VISIBLE : View.GONE);
+            final boolean optionsLight = backdrop[0] != null;
+            if (optionsViewLight != optionsLight) {
+                optionsViewLight = optionsLight;
+                if (optionsLight) {
+                    optionsView.clearColorFilter();
+                } else {
+                    optionsView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogIcon, resourcesProvider), PorterDuff.Mode.SRC_IN));
+                }
+                optionsView.setBackground(Theme.createSelectorDrawable(optionsLight ? 0x20ffffff : Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_CIRCLE_20DP));
+            }
             if (!resellPriceViewInProgress) {
                 resellPriceView.setAlpha(lerp(false, hasResellPrice, p.at(PAGE_INFO)));
                 resellPriceView.setScaleX(lerp(0.4f, hasResellPrice ? 1.0f : 0.4f, p.at(PAGE_INFO)));
@@ -3555,7 +3575,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         final boolean hosting = gift != null && gift.host_id != null;
         if (hosting && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             beforeTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
             beforeTableTextView.setVisibility(View.VISIBLE);
             beforeTableTextView.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, resourcesProvider));
@@ -3565,7 +3585,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 
         if (!hosting && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             afterTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
             afterTableTextView.setVisibility(View.VISIBLE);
         } else {
@@ -3666,6 +3686,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             roller = new Roller(topView);
         }
         topView.setGift(gift, isMineWithActions(currentAccount, owner_id), isMineWithActions(currentAccount, host_id), isWorn(currentAccount, getUniqueGift()), getLink() != null, rolling);
+        topView.setShowOptions(false); // MurkaGram: у уникального меню и так есть
         topView.setText(0, gift.title, gift.released_by == null ? LocaleController.formatPluralStringComma("Gift2CollectionNumber", gift.num) : null, releasedByUniqueText(gift.num, gift.released_by), null);
 
         ownerTextView = null;
@@ -4091,7 +4112,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 
         final long from_id = DialogObject.getPeerDialogId(savedStarGift.from_id);
         final boolean fromBot = UserObject.isBot(MessagesController.getInstance(currentAccount).getUser(from_id));
-        final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - savedStarGift.date);
+        final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - savedStarGift.date);
         final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
         final long fromId = (savedStarGift.flags & 2) != 0 ? from_id : UserObject.ANONYMOUS;
         final boolean isForChannel = dialogId < 0;
@@ -4113,6 +4134,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             hosted = false;
 
                     topView.setGift(savedStarGift.gift, false, false, isWorn(currentAccount, getUniqueGift()), getLink() != null, false);
+            topView.setShowOptions(canDelete()); // MurkaGram
             tableView.clear();
             if (self) {
                 title = savedStarGift.gift_num != 0 && savedStarGift.gift != null && savedStarGift.gift.title != null ?
@@ -4237,7 +4259,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             beforeTableTextView.setTextColor(Theme.getColor(Theme.key_text_RedBold, resourcesProvider));
         } else if (hosted && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             beforeTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
             beforeTableTextView.setVisibility(View.VISIBLE);
             beforeTableTextView.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, resourcesProvider));
@@ -4253,7 +4275,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 
         if (!hosted && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             afterTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
             afterTableTextView.setVisibility(View.VISIBLE);
         } else if (myProfile && isMine(currentAccount, dialogId)) {
@@ -4413,6 +4435,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             final boolean isForChannel = peer != null && DialogObject.getPeerDialogId(peer) < 0;
 
             topView.setGift(stargift, false, false, isWorn(currentAccount, getUniqueGift()), getLink() != null, false);
+            topView.setShowOptions(canDelete()); // MurkaGram
             if (self) {
                 title = giftNum != 0 && stargift != null && stargift.title != null ?
                     stargift.title + " #" + formatNumber(giftNum, ',') : getString(R.string.Gift2TitleSaved);
@@ -4606,7 +4629,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         } else if (hosted && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             beforeTableTextView.setVisibility(View.VISIBLE);
             beforeTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
             beforeTableTextView.setTextColor(Theme.getColor(Theme.key_dialogTextGray2, resourcesProvider));
         } else if (TextUtils.isEmpty(owner_address) && TextUtils.isEmpty(gift_address) && name_hidden && !self) {
@@ -4624,7 +4647,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         if (!hosted && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             afterTableTextView.setVisibility(View.VISIBLE);
             afterTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
         } else if (!converted && !refunded && stargift != null && isMine(currentAccount, getDialogId()) && auctionPeer == null) {
             afterTableTextView.setVisibility(View.VISIBLE);
@@ -4831,12 +4854,12 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 final boolean out = messageObject.isOutOwner();
                 final boolean self = messageObject.getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId();
                 final int date = messageObject.messageOwner.date;
-                final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
+                final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
                 return (!isForChannel || action.peer != null && isMineWithActions(currentAccount, DialogObject.getPeerDialogId(action.peer))) && !action.converted && action.convert_stars > 0 && within > 0;
             }
         } else if (savedStarGift != null) {
             final int date = savedStarGift.date;
-            final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
+            final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
             return isMineWithActions(currentAccount, dialogId) && (savedStarGift.flags & (dialogId < 0 ? 2048 : 8)) != 0 && (savedStarGift.flags & 16) != 0 && (savedStarGift.flags & 2) != 0 && within > 0;
         }
         return false;
@@ -4851,16 +4874,108 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 final boolean out = messageObject.isOutOwner();
                 final boolean self = messageObject.getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId();
                 final int date = messageObject.messageOwner.date;
-                final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
+                final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
                 return (!isForChannel && (!out || self) || action.peer != null && isMineWithActions(currentAccount, DialogObject.getPeerDialogId(action.peer))) && !action.converted && action.convert_stars > 0 && within > 0;
             }
         } else if (savedStarGift != null) {
             final int date = savedStarGift.date;
-            final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
+            final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
             return isMineWithActions(currentAccount, dialogId) && (savedStarGift.flags & (dialogId < 0 ? 2048 : 8)) != 0 && (savedStarGift.flags & 16) != 0 && (savedStarGift.flags & 2) != 0 && within > 0;
         }
         return false;
     }
+
+    // MurkaGram: удаление обычного подарка, как в 13.4.6 -->
+    private static boolean isDeletableGift(TL_stars.StarGift gift) {
+        return gift instanceof TL_stars.TL_starGift && !gift.limited && gift.availability_total <= 0 && !gift.auction;
+    }
+
+    private boolean canDelete() {
+        if (getInputStarGift() == null) return false;
+        if (messageObject != null) {
+            if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGift) {
+                final TLRPC.TL_messageActionStarGift action = (TLRPC.TL_messageActionStarGift) messageObject.messageOwner.action;
+                if (!isDeletableGift(action.gift) || action.converted || action.upgraded || action.refunded || action.convert_stars <= 0) {
+                    return false;
+                }
+                final boolean out = messageObject.isOutOwner();
+                final boolean self = messageObject.getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId();
+                return action.peer == null ? (!out || self) : isMineWithActions(currentAccount, DialogObject.getPeerDialogId(action.peer));
+            }
+        } else if (savedStarGift != null) {
+            return isDeletableGift(savedStarGift.gift) && !savedStarGift.refunded && isMineWithActions(currentAccount, dialogId);
+        }
+        return false;
+    }
+
+    private void deleteGift() {
+        final TL_stars.InputSavedStarGift inputStarGift = getInputStarGift();
+        if (inputStarGift == null) return;
+        final TL_stars.SavedStarGift deletingGift = savedStarGift;
+        final long giftDialogId;
+        if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGift) {
+            final TLRPC.TL_messageActionStarGift action = (TLRPC.TL_messageActionStarGift) messageObject.messageOwner.action;
+            giftDialogId = action.peer != null ? DialogObject.getPeerDialogId(action.peer) : UserConfig.getInstance(currentAccount).getClientUserId();
+        } else if (deletingGift != null) {
+            giftDialogId = dialogId;
+        } else {
+            return;
+        }
+        new AlertDialog.Builder(getContext(), resourcesProvider)
+            .setTitle(getString(R.string.Gift2DeleteOption))
+            .setMessage(getString(R.string.Gift2DeleteText))
+            .setPositiveButton(getString(R.string.Delete), (d, w) -> {
+                final Browser.Progress progress = d.makeButtonLoading(AlertDialog.BUTTON_POSITIVE);
+                progress.init();
+                final TL_stars.deleteStarGift req = new TL_stars.deleteStarGift();
+                req.stargift = inputStarGift;
+                ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                    progress.end();
+                    if (res instanceof TLRPC.TL_boolTrue) {
+                        // сначала счётчики: обновление списка ниже заставляет профиль перечитать их
+                        if (giftDialogId >= 0) {
+                            final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(giftDialogId);
+                            if (userFull != null) {
+                                userFull.stargifts_count = Math.max(0, userFull.stargifts_count - 1);
+                                if (userFull.stargifts_count <= 0) {
+                                    userFull.flags2 &= ~256;
+                                }
+                            }
+                        } else {
+                            final TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-giftDialogId);
+                            if (chatFull != null) {
+                                chatFull.stargifts_count = Math.max(0, chatFull.stargifts_count - 1);
+                                if (chatFull.stargifts_count <= 0) {
+                                    chatFull.flags2 &= ~262144;
+                                }
+                            }
+                        }
+                        dismiss();
+                        if (deletingGift != null) {
+                            // открыт из профиля: убираем на месте, без прокрутки списка наверх
+                            StarsController.getInstance(currentAccount).removeProfileGiftLocally(giftDialogId, deletingGift);
+                        } else {
+                            StarsController.getInstance(currentAccount).invalidateProfileGifts(giftDialogId);
+                        }
+                        AndroidUtilities.runOnUIThread(() -> {
+                            final BaseFragment fragment = LaunchActivity.getSafeLastFragment();
+                            (fragment != null ? BulletinFactory.of(fragment) : BulletinFactory.global())
+                                .createSimpleBulletin(R.raw.ic_delete, getString(R.string.Gift2Deleted))
+                                .ignoreDetach()
+                                .show();
+                        });
+                    } else if (err != null) {
+                        getBulletinFactory().showForError(err);
+                    } else {
+                        getBulletinFactory().createErrorBulletin(getString(R.string.UnknownError)).show(false);
+                    }
+                }));
+            })
+            .setNegativeButton(getString(R.string.Cancel), null)
+            .makeRed(AlertDialog.BUTTON_POSITIVE)
+            .show();
+    }
+    // MurkaGram <--
 
     private void convert() {
         final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
@@ -4899,7 +5014,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         } else {
             return;
         }
-        final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
+        final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
         final int withinDays = Math.max(1, within / (60 * 60 * 24));
         new AlertDialog.Builder(getContext(), resourcesProvider)
             .setTitle(getString(R.string.Gift2ConvertTitle))

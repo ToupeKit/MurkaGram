@@ -846,6 +846,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         try {
             super.showAsDropDown(anchor, xoff, yoff);
             registerListener(anchor);
+            AndroidUtilities.murkaKeepMaxRefreshRate(this); // MurkaGram: this window asks for the top refresh rate itself
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -1021,6 +1022,7 @@ public class ActionBarPopupWindow extends PopupWindow {
     public void showAtLocation(View parent, int gravity, int x, int y) {
         super.showAtLocation(parent, gravity, x, y);
         unregisterListener();
+        AndroidUtilities.murkaKeepMaxRefreshRate(this); // MurkaGram: this window asks for the top refresh rate itself
     }
 
     @Override

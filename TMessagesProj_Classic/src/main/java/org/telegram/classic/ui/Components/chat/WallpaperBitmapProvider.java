@@ -10,7 +10,7 @@ import android.graphics.drawable.Drawable;
 
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ChatBackgroundDrawable;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.classic.ui.Components.blur3.source.BlurredBackgroundSource;
 import org.telegram.classic.ui.Components.blur3.source.BlurredBackgroundSourceBitmap;
 import org.telegram.classic.ui.Components.blur3.source.BlurredBackgroundSourceColor;

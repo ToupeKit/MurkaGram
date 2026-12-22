@@ -222,7 +222,7 @@ import org.telegram.ui.Components.BackgroundGradientDrawable;
 import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.ForegroundColorSpanThemable;
 import org.telegram.ui.Components.ForegroundDetector;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.Components.URLSpanReplacement;
 import org.telegram.utils.proxy.ProxySettings;
@@ -256,7 +256,7 @@ public final class ClassicAndroidUtilities {
             if (!(
                 lastGlobalView instanceof AlertDialog.AlertDialogView ||
                 lastGlobalView instanceof PipRoundVideoView.PipFrameLayout ||
-                lastGlobalView instanceof org.telegram.ui.Components.PipRoundVideoView.PipFrameLayout // MurkaGram: dual UI, the core shows the shared round-video PiP
+                org.telegram.utils.pip.PipCoordinator.isFloatingWindow(lastGlobalView) // MurkaGram: 13.4.6, the core owns the round video window
             )) break;
         }
         return lastGlobalView != AndroidUtilities.getRootView(fragment.getParentLayout().getView());

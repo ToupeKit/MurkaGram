@@ -161,6 +161,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public int messagePaddingStart = 72;
     public int heightDefault = 72;
     public int heightThreeLines = 78;
+    public int murkaAvatarSize = 54; // MurkaGram: размер аватара в двухстрочном режиме (в карточке канала 52, как в 13.4.6)
     public int addHeightForTags = 3;
     public int addForumHeightForTags = 11;
     public TLRPC.TL_forumTopic forumTopic;
@@ -409,7 +410,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public void setOpenBotButton(boolean show) {
         if (openBot == show) return;
         if (openButtonText == null) {
-            openButtonText = new Text(getString(R.string.BotOpen), 14, AndroidUtilities.bold());
+            openButtonText = new Text(getString(R.string.BotOpen), 14, AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
         }
         openBot = show;
         openButtonBounce.setPressed(false);
@@ -477,12 +478,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private boolean hasCall;
     private boolean showTtl;
 
-    public boolean isForChannelSubscriberCell;
-    public int namePaddingEnd;
     public int nameLeft;
     public int nameWidth;
-    public int nameAdditionalsForChannelSubscriber;
-    public boolean channelShouldUseLineWidth;
     public StaticLayout nameLayout;
     private boolean nameLayoutFits;
     public float nameLayoutTranslateX;
@@ -771,6 +768,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
     }
 
+    // MurkaGram: сообщение вместе с его альбомом (карточка канала в профиле, как в 13.4.6)
+    public void setDialog(long dialog_id, MessageObject messageObject, ArrayList<MessageObject> groupMessageObject, int date, boolean useMe, boolean animated) {
+        groupMessages = groupMessageObject;
+        setDialog(dialog_id, messageObject, date, useMe, animated);
+    }
+
     public void setDialog(long dialog_id, MessageObject messageObject, int date, boolean useMe, boolean animated) {
         if (currentDialogId != dialog_id) {
             lastStatusDrawableParams = -1;
@@ -1046,7 +1049,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             int boldEnd = boldStart + title.length();
             builder.append(title);
             if (dialog.unread_count > 0) {
-                builder.setSpan(new TypefaceSpan(AndroidUtilities.bold(), 0, Theme.getColor(Theme.key_chats_nameArchived, resourcesProvider)), boldStart, boldEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                builder.setSpan(new TypefaceSpan(AndroidUtilities.bold(AndroidUtilities.BOLD_CHAT_LIST), 0, Theme.getColor(Theme.key_chats_nameArchived, resourcesProvider)), boldStart, boldEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); // MurkaGram
             }
             if (builder.length() > 150) {
                 break;
@@ -1394,7 +1397,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (isTopic) {
                 draftVoice = MediaDataController.getInstance(currentAccount).getDraftVoice(currentDialogId, getTopicId()) != null;
                 draftMessage = !draftVoice ? MediaDataController.getInstance(currentAccount).getDraft(currentDialogId, getTopicId()) : null;
-                if (draftMessage != null && TextUtils.isEmpty(draftMessage.message)) {
+                if (draftMessage != null && TextUtils.isEmpty(draftMessage.message) && draftMessage.rich_message == null) { // MurkaGram: rich editor
                     draftMessage = null;
                 }
             } else if (isDialogCell || isSavedDialogCell) {
@@ -1405,7 +1408,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 draftMessage = null;
             }
 
-            if ((draftVoice || draftMessage != null) && (!draftVoice && draftMessage != null && TextUtils.isEmpty(draftMessage.message) && (draftMessage.reply_to == null || draftMessage.reply_to.reply_to_msg_id == 0) || draftMessage != null && lastDate > draftMessage.date && unreadCount != 0) ||
+            if ((draftVoice || draftMessage != null) && (!draftVoice && draftMessage != null && TextUtils.isEmpty(draftMessage.message) && draftMessage.rich_message == null && (draftMessage.reply_to == null || draftMessage.reply_to.reply_to_msg_id == 0) || draftMessage != null && lastDate > draftMessage.date && unreadCount != 0) ||
                     ChatObject.isChannel(chat) && !chat.megagroup && !chat.creator && (chat.admin_rights == null || !chat.admin_rights.post_messages) ||
                     chat != null && (chat.left || chat.kicked) || forbidDraft || ChatObject.isForum(chat) && !isTopic) {
                 draftMessage = null;
@@ -1472,7 +1475,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (draftVoice || draftMessage != null) {
                     checkMessage = false;
                     messageNameString = getString(R.string.Draft);
-                    if (draftMessage != null && TextUtils.isEmpty(draftMessage.message)) {
+                    if (draftMessage != null && TextUtils.isEmpty(draftMessage.message) && draftMessage.rich_message == null) { // MurkaGram: rich editor
                         if ((useForceThreeLines || SharedConfig.useThreeLinesLayout) && !hasTags()) {
                             messageString = "";
                         } else {
@@ -1481,13 +1484,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             messageString = stringBuilder;
                         }
                     } else {
-                        String mess;
-                        if (draftVoice) {
+                        CharSequence mess;
+                        if (draftMessage != null && draftMessage.rich_message != null) { // MurkaGram: rich editor
+                            mess = MessageObject.formatRichMessage(draftMessage.rich_message, false, false, 150);
+                        } else if (draftVoice) {
                             mess = getString(R.string.AttachAudio);
                         } else if (draftMessage != null) {
                             mess = draftMessage.message;
                             if (mess.length() > 150) {
-                                mess = mess.substring(0, 150);
+                                mess = mess.subSequence(0, 150);
                             }
                         } else {
                             mess = "";
@@ -2163,67 +2168,46 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
 
-        nameAdditionalsForChannelSubscriber = 0;
         if (drawPremium && emojiStatus.getDrawable() != null) {
             int w = dp(6 + 24 + 6);
             nameWidth -= w;
-            nameAdditionalsForChannelSubscriber += w;
             if (LocaleController.isRTL) {
                 nameLeft += w;
             }
         } else if ((dialogMuted || drawUnmute) && !drawVerified && drawScam == 0) {
             int w = dp(6) + Theme.dialogs_muteDrawable.getIntrinsicWidth();
             nameWidth -= w;
-            nameAdditionalsForChannelSubscriber += w;
             if (LocaleController.isRTL) {
                 nameLeft += w;
             }
         } else if (drawVerified) {
             int w = dp(6) + Theme.dialogs_verifiedDrawable.getIntrinsicWidth();
             nameWidth -= w;
-            nameAdditionalsForChannelSubscriber += w;
             if (LocaleController.isRTL) {
                 nameLeft += w;
             }
         } else if (drawPremium) {
             int w = dp(6 + 24 + 6);
             nameWidth -= w;
-            nameAdditionalsForChannelSubscriber += w;
             if (LocaleController.isRTL) {
                 nameLeft += w;
             }
         } else if (drawScam != 0) {
             int w = dp(6) + (drawScam == 1 ? Theme.dialogs_scamDrawable : Theme.dialogs_fakeDrawable).getIntrinsicWidth();
             nameWidth -= w;
-            nameAdditionalsForChannelSubscriber += w;
             if (LocaleController.isRTL) {
                 nameLeft += w;
             }
         }
-        if (drawMurkaBadges && isForChannelSubscriberCell) { // MurkaGram: в карточке канала бейджики только если имя влезает целиком
-            int w = dp(4) + murkaBadges.getIntrinsicWidth() + dp(4);
-            int avail = nameWidth - w - (drawBotVerified ? dp(21) : 0) - Math.max(0, namePaddingEnd) - dp(12);
-            String plainName = nameString == null ? "" : nameString.toString().replace('\n', ' ');
-            if (Theme.dialogs_namePaint[paintIndex].measureText(plainName) > avail) {
-                drawMurkaBadges = false;
-            }
-        }
         if (drawMurkaBadges) { // MurkaGram: место под бейджики
-            int w = dp(4) + murkaBadges.getIntrinsicWidth() + (isForChannelSubscriberCell ? dp(4) : 0);
+            int w = dp(4) + murkaBadges.getIntrinsicWidth();
             nameWidth -= w;
-            nameAdditionalsForChannelSubscriber += w;
             if (LocaleController.isRTL) {
                 nameLeft += w;
             }
         }
         if (drawBotVerified) {
             nameWidth -= dp(21);
-        }
-        if (namePaddingEnd > 0) {
-            nameWidth -= namePaddingEnd;
-            if (LocaleController.isRTL) {
-                nameLeft += namePaddingEnd;
-            }
         }
         try {
             int ellipsizeWidth = nameWidth - dp(12);
@@ -2237,9 +2221,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (nameLayoutEllipsizeByGradient) {
                 nameLayoutFits = nameStringFinal.length() == TextUtils.ellipsize(nameStringFinal, Theme.dialogs_namePaint[paintIndex], ellipsizeWidth, TextUtils.TruncateAt.END).length();
                 ellipsizeWidth += dp(48);
-                channelShouldUseLineWidth = nameLayoutFits;
-            } else if (isForChannelSubscriberCell) {
-                channelShouldUseLineWidth = nameStringFinal.length() == TextUtils.ellipsize(nameStringFinal, Theme.dialogs_namePaint[paintIndex], ellipsizeWidth, TextUtils.TruncateAt.END).length();
             }
             nameIsEllipsized = Theme.dialogs_namePaint[paintIndex].measureText(nameStringFinal.toString()) > ellipsizeWidth;
             if (!twoLinesForName) {
@@ -2305,14 +2286,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             if (LocaleController.isRTL) {
                 buttonLeft = typingLeft = messageLeft = messageNameLeft = dp(22);
-                avatarLeft = getMeasuredWidth() - dp(54 + avatarStart);
+                avatarLeft = getMeasuredWidth() - dp(murkaAvatarSize + avatarStart);
                 thumbLeft = avatarLeft - dp(11 + (thumbsCount * (thumbSize + 2) - 2));
             } else {
                 buttonLeft = typingLeft = messageLeft = messageNameLeft = dp(messagePaddingStart + 4);
                 avatarLeft = dp(avatarStart);
                 thumbLeft = avatarLeft + dp(56 + 11);
             }
-            storyParams.originalAvatarRect.set(avatarLeft, avatarTop, avatarLeft + dp(54), avatarTop + dp(54));
+            storyParams.originalAvatarRect.set(avatarLeft, avatarTop, avatarLeft + dp(murkaAvatarSize), avatarTop + dp(murkaAvatarSize));
             for (int i = 0; i < thumbImage.length; ++i) {
                 thumbImage[i].setImageCoords(thumbLeft + (thumbSize + 2) * i, avatarTop + dp(30) + (twoLinesForName ? dp(20) : 0) - (!(useForceThreeLines || SharedConfig.useThreeLinesLayout) && tags != null && !tags.isEmpty() ? dp(9) : 0), dp(thumbSize), dp(thumbSize));
             }
@@ -3880,7 +3861,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (MurkaScreenPrivacy.isHiding() && currentDialogFolderId == 0) { // MurkaGram: скрытие при записи экрана
                     MurkaScreenPrivacy.drawLayoutCover(this, canvas, nameLayout, nameLayout.getPaint().getColor());
                 } else {
-                SpoilerEffect.layoutDrawMaybe(nameLayout, canvas);
+                nameLayout.draw(canvas);
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, nameLayout, animatedEmojiStackName, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(0, nameLayout.getPaint().getColor()));
                 }
                 canvas.restore();
@@ -3901,7 +3882,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (timeLayout != null && currentDialogFolderId == 0) {
                 canvas.save();
                 canvas.translate(timeLeft, timeTop);
-                SpoilerEffect.layoutDrawMaybe(timeLayout, canvas);
+                timeLayout.draw(canvas);
                 canvas.restore();
             }
 
@@ -3929,7 +3910,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     if (MurkaScreenPrivacy.isHiding()) { // MurkaGram: скрытие при записи экрана
                         MurkaScreenPrivacy.drawLayoutCover(this, canvas, messageNameLayout, messageNameLayout.getPaint().getColor());
                     } else {
-                    SpoilerEffect.layoutDrawMaybe(messageNameLayout, canvas);
+                    messageNameLayout.draw(canvas);
                     AnimatedEmojiSpan.drawAnimatedEmojis(canvas, messageNameLayout, animatedEmojiStack2, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(1, messageNameLayout.getPaint().getColor()));
                     }
                 } catch (Exception e) {
@@ -3969,7 +3950,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         try {
                             canvas.save();
                             SpoilerEffect.clipOutCanvas(canvas, spoilers);
-                            SpoilerEffect.layoutDrawMaybe(messageLayout, canvas);
+                            messageLayout.draw(canvas);
                             AnimatedEmojiSpan.drawAnimatedEmojis(canvas, messageLayout, animatedEmojiStack, -.075f, spoilers, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(2, messageLayout.getPaint().getColor()));
                             canvas.restore();
 
@@ -3982,7 +3963,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             FileLog.e(e);
                         }
                     } else {
-                        SpoilerEffect.layoutDrawMaybe(messageLayout, canvas);
+                        messageLayout.draw(canvas);
                         AnimatedEmojiSpan.drawAnimatedEmojis(canvas, messageLayout, animatedEmojiStack, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(2, messageLayout.getPaint().getColor()));
                     }
                     messageLayout.getPaint().setAlpha(oldAlpha);
@@ -4089,7 +4070,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     try {
                         canvas.save();
                         SpoilerEffect.clipOutCanvas(canvas, spoilers2);
-                        SpoilerEffect.layoutDrawMaybe(buttonLayout, canvas);
+                        buttonLayout.draw(canvas);
                         AnimatedEmojiSpan.drawAnimatedEmojis(canvas, buttonLayout, animatedEmojiStack3, -.075f, spoilers2, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(3, buttonLayout.getPaint().getColor()));
                         canvas.restore();
 
@@ -4102,7 +4083,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         FileLog.e(e);
                     }
                 } else {
-                    SpoilerEffect.layoutDrawMaybe(buttonLayout, canvas);
+                    buttonLayout.draw(canvas);
                     AnimatedEmojiSpan.drawAnimatedEmojis(canvas, buttonLayout, animatedEmojiStack3, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(3, buttonLayout.getPaint().getColor()));
                 }
                 canvas.restore();
@@ -4244,13 +4225,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 int centerY = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 19.5f : 22.5f);
                 if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
                     centerY -= dp(9);
-                }
-                if (isForChannelSubscriberCell) { // MurkaGram: в карточке канала — по центру строки имени и плашки подписчиков
-                    centerY = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 10 : 13);
-                    if ((!(useForceThreeLines || SharedConfig.useThreeLinesLayout) || isForumCell()) && hasTags()) {
-                        centerY -= dp(isForumCell() ? 8 : 9);
-                    }
-                    centerY += dp(8.5f);
                 }
                 int w = murkaBadges.getIntrinsicWidth();
                 int h = murkaBadges.getIntrinsicHeight();
@@ -5623,6 +5597,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
                 stringBuilder = formatInternal(messageFormatType, charSequence, messageNameString);
             }
+        } else if (message.messageOwner.rich_message != null) { // MurkaGram: articles
+            return formatInternal(messageFormatType, message.messageText, messageNameString);
         } else if (message.messageOwner.media != null && !message.isMediaEmpty()) {
             currentMessagePaint = Theme.dialogs_messagePrintingPaint[paintIndex];
             CharSequence innerMessage;
@@ -5916,14 +5892,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (isTopic) {
                 draftVoice = MediaDataController.getInstance(currentAccount).getDraftVoice(currentDialogId, getTopicId()) != null;
                 draftMessage = !draftVoice ? MediaDataController.getInstance(currentAccount).getDraft(currentDialogId, getTopicId()) : null;
-                if (draftMessage != null && TextUtils.isEmpty(draftMessage.message)) {
+                if (draftMessage != null && TextUtils.isEmpty(draftMessage.message) && draftMessage.rich_message == null) { // MurkaGram: rich editor
                     draftMessage = null;
                 }
             } else if (isDialogCell) {
                 draftVoice = MediaDataController.getInstance(currentAccount).getDraftVoice(currentDialogId, 0) != null;
                 draftMessage = !draftVoice ? MediaDataController.getInstance(currentAccount).getDraft(currentDialogId, 0) : null;
             }
-            int draftHash = draftMessage == null ? 0 : draftMessage.message.hashCode() + (draftMessage.reply_to != null ? (draftMessage.reply_to.reply_to_msg_id << 16) : 0);
+            int draftHash = draftMessage == null ? 0 : draftMessage.message.hashCode() + (draftMessage.rich_message != null ? draftMessage.date : 0) + (draftMessage.reply_to != null ? (draftMessage.reply_to.reply_to_msg_id << 16) : 0);
             boolean hasCall = chat != null && chat.call_active && chat.call_not_empty;
             boolean translated = MessagesController.getInstance(currentAccount).getTranslateController().isTranslatingDialog(currentDialogId);
             if (lastDrawnSizeHash == sizeHash &&
@@ -6126,7 +6102,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                     if (boldLen > 0) {
                         spannableStringBuilder.setSpan(
-                                new TypefaceSpan(AndroidUtilities.bold(), 0, Theme.key_chats_name, null),
+                                new TypefaceSpan(AndroidUtilities.bold(AndroidUtilities.BOLD_CHAT_LIST), 0, Theme.key_chats_name, null),
                                 0, Math.min(spannableStringBuilder.length(), boldLen + 2), 0
                         );
                     }

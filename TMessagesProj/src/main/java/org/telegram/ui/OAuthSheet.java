@@ -107,7 +107,7 @@ public class OAuthSheet {
                     if (context == null) return;
                     AndroidUtilities.runOnUIThread(() -> {
                         Activity activity = AndroidUtilities.findActivity(context);
-                        if (activity == null) activity = LaunchActivity.instance;
+                        if (activity == null) activity = org.telegram.messenger.UiEdition.activity();
                         if (activity != null && !activity.isFinishing()) {
                             activity.moveTaskToBack(true);
                         }
@@ -751,7 +751,7 @@ public class OAuthSheet {
                 }
             }
             if (sheet != null) {
-                final Context context = fragment != null && fragment.getParentActivity() != null ? fragment.getParentActivity() : LaunchActivity.instance != null ? LaunchActivity.instance : ApplicationLoader.applicationContext;
+                final Context context = fragment != null && fragment.getParentActivity() != null ? fragment.getParentActivity() : org.telegram.messenger.UiEdition.activity() != null ? org.telegram.messenger.UiEdition.activity() : ApplicationLoader.applicationContext;
                 return BulletinFactory.of(Bulletin.BulletinWindow.make(context), null);
 //                return sheet.getBulletinFactory();
             }
@@ -767,7 +767,7 @@ public class OAuthSheet {
 //                return sheet.sheet.getBulletinFactory();
 //            }
             if (sheet != null) {
-                final Context context = fragment != null && fragment.getParentActivity() != null ? fragment.getParentActivity() : LaunchActivity.instance != null ? LaunchActivity.instance : ApplicationLoader.applicationContext;
+                final Context context = fragment != null && fragment.getParentActivity() != null ? fragment.getParentActivity() : org.telegram.messenger.UiEdition.activity() != null ? org.telegram.messenger.UiEdition.activity() : ApplicationLoader.applicationContext;
                 return BulletinFactory.of(Bulletin.BulletinWindow.make(context), null);
             }
         }

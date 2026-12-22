@@ -16,10 +16,13 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Point;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -58,6 +61,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkPath;
 import org.telegram.ui.Components.LinkSpanDrawable;
@@ -65,7 +69,6 @@ import org.telegram.ui.Components.LoadingDrawable;
 import org.telegram.ui.Components.StaticLayoutEx;
 import org.telegram.ui.Components.URLSpanNoUnderline;
 
-import java.util.concurrent.atomic.AtomicReference;
 
 public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
 
@@ -268,6 +271,10 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     }
 
     private Paint backgroundPaint = new Paint();
+    private final Paint fadePaint = new Paint();
+    private LinearGradient bottomFade, moreFade;
+    private int bottomFadeHeight, moreFadeWidth;
+
     @Override
     public void draw(Canvas canvas) {
         super.draw(canvas);
@@ -275,28 +282,55 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         View parent = (View) getParent();
         float alpha = parent == null ? 1f : (float) Math.pow(parent.getAlpha(), 2f);
 
+        // the collapsed text fades out by a mask, not by the background's colour over it: under the card there can be a
+        // picture (the profile's colours), not one colour
+        final float moreAlpha = shouldExpand && showMoreTextView.getVisibility() == View.VISIBLE ? showMoreTextBackgroundView.getAlpha() * alpha : 0f;
+        final float bottomAlpha = shouldExpand ? bottomShadow.getAlpha() : 0f;
+        final int layer = moreAlpha > 0 || bottomAlpha > 0 ? canvas.saveLayer(0, 0, getWidth(), getHeight(), null) : -1;
         drawText(canvas);
-
-        float viewAlpha = showMoreTextBackgroundView.getAlpha();
-        if (viewAlpha > 0) {
+        if (moreAlpha > 0) {
+            // under "more": the text goes out over its padding, none under the label
+            final int left = showMoreTextBackgroundView.getLeft(), width = showMoreTextBackgroundView.getPaddingLeft();
+            if (moreFade == null || moreFadeWidth != width) {
+                moreFade = new LinearGradient(0, 0, width, 0, 0, 0xFF000000, Shader.TileMode.CLAMP);
+                moreFadeWidth = width;
+            }
             canvas.save();
-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (viewAlpha * 255), Canvas.ALL_SAVE_FLAG);
-            showMoreBackgroundDrawable.setAlpha((int) (alpha * 255));
-            canvas.translate(showMoreTextBackgroundView.getLeft(), showMoreTextBackgroundView.getTop());
-            showMoreTextBackgroundView.draw(canvas);
+            canvas.translate(left, 0);
+            fadePaint.setShader(moreFade);
+            fadePaint.setXfermode(DST_OUT);
+            fadePaint.setAlpha((int) (0xFF * moreAlpha));
+            canvas.drawRect(0, showMoreTextBackgroundView.getTop(), showMoreTextBackgroundView.getWidth(), showMoreTextBackgroundView.getBottom(), fadePaint);
             canvas.restore();
         }
-        viewAlpha = bottomShadow.getAlpha();
-        if (viewAlpha > 0) {
+        if (bottomAlpha > 0) {
+            final int height = bottomShadow.getHeight();
+            if (bottomFade == null || bottomFadeHeight != height) {
+                bottomFade = new LinearGradient(0, 0, 0, height, 0, 0xFF000000, Shader.TileMode.CLAMP);
+                bottomFadeHeight = height;
+            }
             canvas.save();
-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (viewAlpha * 255), Canvas.ALL_SAVE_FLAG);
-            canvas.translate(bottomShadow.getLeft(), bottomShadow.getTop());
-            bottomShadow.draw(canvas);
+            canvas.translate(0, bottomShadow.getTop());
+            fadePaint.setShader(bottomFade);
+            fadePaint.setXfermode(DST_OUT);
+            fadePaint.setAlpha((int) (0xFF * bottomAlpha));
+            canvas.drawRect(bottomShadow.getLeft(), 0, bottomShadow.getRight(), height, fadePaint);
+            canvas.restore();
+        }
+        if (layer >= 0) {
+            canvas.restoreToCount(layer);
+        }
+        if (moreAlpha > 0) {
+            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * moreAlpha), Canvas.ALL_SAVE_FLAG);
+            canvas.translate(showMoreTextBackgroundView.getLeft() + showMoreTextView.getLeft(), showMoreTextBackgroundView.getTop() + showMoreTextView.getTop());
+            showMoreTextView.draw(canvas);
             canvas.restore();
         }
 
         container.draw(canvas);
     }
+
+    private static final PorterDuffXfermode DST_OUT = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT);
 
     final float SPACE = dp(3f);
     private void drawText(Canvas canvas) {
@@ -308,8 +342,11 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         }
         canvas.translate(0, textY = dp(8));
 
+        // the paint is shared, its color is the theme's: the text takes this cell's colors for its draw only
+        final int themeTextColor = Theme.profile_aboutTextPaint.getColor();
         try {
             Theme.profile_aboutTextPaint.linkColor = processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider));
+            Theme.profile_aboutTextPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
             if (firstThreeLinesLayout == null || !shouldExpand) {
                 if (textLayout != null) {
                     textLayout.draw(canvas);
@@ -345,6 +382,8 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
             }
         } catch (Exception e) {
             FileLog.e(e);
+        } finally {
+            Theme.profile_aboutTextPaint.setColor(themeTextColor);
         }
         canvas.restore();
     }
@@ -562,38 +601,6 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     private static final int COLLAPSED_HEIGHT = dp(8 + 20 * 3 + 8);
     private static final int MAX_OPEN_HEIGHT = COLLAPSED_HEIGHT;// + AndroidUtilities.dp(20);
 
-    public class SpringInterpolator {
-        public float tension;
-        public float friction;
-        public SpringInterpolator(float tension, float friction) {
-            this.tension = tension;
-            this.friction = friction;
-        }
-
-        private final float mass = 1f;
-        private float position = 0, velocity = 0;
-        public float getValue(float deltaTime) {
-            deltaTime = Math.min(deltaTime, 250);
-            final float MAX_DELTA_TIME = 18;
-            while (deltaTime > 0) {
-                final float step = Math.min(deltaTime, MAX_DELTA_TIME);
-                step(step);
-                deltaTime -= step;
-            }
-            return position;
-        }
-
-        private void step(float delta) {
-            final float acceleration = (
-                -tension * 0.000001f * (position - 1f) + // spring force
-                -friction * 0.001f * velocity // damping force
-            ) / mass; // pt/ms^2
-
-            velocity = velocity + acceleration * delta; // pt/ms
-            position = position + velocity * delta;
-        }
-    }
-
     private float expandT = 0f;
     private float rawCollapseT = 0f;
     private ValueAnimator collapseAnimator;
@@ -619,15 +626,13 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
 //            float speedMultiplier = Math.min(Math.max(dHeight / AndroidUtilities.dp(76), 0.5f), 2f);
 
             collapseAnimator = ValueAnimator.ofFloat(0, 1);
-            final float duration = Math.abs(fromValue - toValue) * 1250 * 2f;
-            final SpringInterpolator spring = new SpringInterpolator(380f, 20.17f);
-            final AtomicReference<Float> lastValue = new AtomicReference<>(fromValue);
+            // MurkaGram: стоковая «пружина» проходила почти весь путь за ~100 мс с перелётом 12% — раскрытие выглядело рывком.
+            // Плавная кривая без перелёта, длительность по высоте; строки ниже едут вместе с ячейкой (высота меняется каждый кадр).
+            final long duration = (long) Math.max(320, Math.min(560, 280 + dHeight / AndroidUtilities.density * 0.9f));
+            collapseAnimator.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
             collapseAnimator.addUpdateListener(a -> {
-                float now = (float) a.getAnimatedValue();
-                float deltaTime = (now - lastValue.getAndSet(now)) * 1000 * 8f;
-
                 rawCollapseT = AndroidUtilities.lerp(fromValue, toValue, (float) a.getAnimatedValue());
-                expandT = AndroidUtilities.lerp(fromValue, toValue, spring.getValue(deltaTime));
+                expandT = AndroidUtilities.lerp(fromValue, toValue, (float) a.getAnimatedValue());
                 if (expandT > 0.8f && container.getBackground() == null) {
                     container.setBackground(rippleBackground);
                 }
@@ -640,7 +645,12 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
             collapseAnimator.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
-                    didResizeEnd();
+                    // MurkaGram: последний кадр высоты ещё не разложен — закончить после layout, иначе список дёрнется
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (collapseAnimator == null || !collapseAnimator.isRunning()) {
+                            didResizeEnd();
+                        }
+                    });
                     if (container.getBackground() == null) {
                         container.setBackground(rippleBackground);
                     }
@@ -652,7 +662,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
                     didResizeStart();
                 }
             });
-            collapseAnimator.setDuration((long) duration);
+            collapseAnimator.setDuration(duration);
             collapseAnimator.start();
         } else {
             expandT = toValue;

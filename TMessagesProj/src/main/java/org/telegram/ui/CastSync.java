@@ -37,7 +37,7 @@ public class CastSync {
     public static AtomicInteger pending;
 
     public static Context getContext() {
-        Context context = LaunchActivity.instance;
+        Context context = org.telegram.messenger.UiEdition.activity();
         if (context == null) context = ApplicationLoader.applicationContext;
         return context;
     }

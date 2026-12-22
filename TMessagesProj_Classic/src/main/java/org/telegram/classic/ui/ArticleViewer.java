@@ -5333,6 +5333,7 @@ public class ArticleViewer implements NotificationCenter.NotificationCenterDeleg
                 //windowLayoutParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
                 windowView.setFocusable(false);
                 containerView.setFocusable(false);
+                AndroidUtilities.murkaKeepMaxRefreshRate(windowLayoutParams); // MurkaGram: this window asks for the top refresh rate itself
                 wm.addView(windowView, windowLayoutParams);
             } catch (Exception e) {
                 FileLog.e(e);

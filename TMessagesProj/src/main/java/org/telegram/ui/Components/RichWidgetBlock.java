@@ -19,7 +19,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
-import org.telegram.ui.Cells.ChatMessageTransitionParams;
+import org.telegram.messenger.RichMessageHost;
 import org.telegram.ui.Cells.TextSelectionHelper;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -340,12 +340,12 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
         // While the bubble animates to a new height of the widget, the frame keeps to the bubble's drawn bounds
         // and moves with its anchored edge: the bottom for `bottom`, the top for `top`.
         float top = 0, bottom = laidOutHeight, shift = 0;
-        ChatMessageTransitionParams transition = resizeAnimationSince != 0 && root.getCell() != null ? root.getCell().getTransitionParams() : null;
-        if (transition != null && transition.animateBackgroundBoundsInner) {
+        RichMessageHost.Transition transition = resizeAnimationSince != 0 && root.getCell() != null ? root.getCell().getTransition() : null;
+        if (transition != null && transition.isBackgroundBoundsAnimating()) {
             resizeAnimating = true;
-            top += transition.deltaTop;
-            bottom += transition.deltaBottom;
-            shift = anchorBottom() ? transition.deltaBottom : transition.deltaTop;
+            top += transition.getDeltaTop();
+            bottom += transition.getDeltaBottom();
+            shift = anchorBottom() ? transition.getDeltaBottom() : transition.getDeltaTop();
         } else if (transition != null && (resizeAnimating || android.os.SystemClock.uptimeMillis() - resizeAnimationSince > RESIZE_ANIMATION_WAIT_MS)) {
             resizeAnimationSince = 0;
             resizeAnimating = false;
@@ -378,7 +378,7 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
     }
 
     private Theme.ResourcesProvider resourcesProvider() {
-        ChatMessageCell cell = root.getCell();
+        RichMessageHost cell = root.getCell();
         return cell != null ? cell.getResourcesProvider() : null;
     }
 
@@ -566,17 +566,17 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
             resizeAnimating = false;
         }
         if (root.messageObject != null) root.messageObject.forceUpdate = true;
-        ChatMessageCell cell = root.getCell();
-        ChatMessageCell.ChatMessageCellDelegate delegate = root.getDelegate();
+        RichMessageHost cell = root.getCell();
+        RichMessageHost delegate = root.getDelegate();
         // The edge the widget anchored stays put (docs/sdk-v1.md §2.12, §5.6). The chat, laid out from its
         // bottom, keeps the bubble's bottom as when any message changes height (`bottom`); for `top` it keeps
         // the cell's top, and the messages below move.
         if (view != null && cell != null && delegate != null) {
             // Only a cell the chat's list shows has a top to keep (a preview's has none); one laid out off screen
             // changes height as any message does, and what is on screen stays.
-            boolean keepTop = changed && !anchorBottom() && shownInList(cell);
-            if (animated) delegate.forceUpdate(cell, keepTop, keepTop);
-            else delegate.forceUpdateNoAnimation(cell, keepTop, keepTop);
+            boolean keepTop = changed && !anchorBottom() && shownInList(cell.getView());
+            if (animated) delegate.forceUpdate(keepTop, keepTop);
+            else delegate.forceUpdateNoAnimation(keepTop, keepTop);
         } else if (view != null) view.requestLayout();
     }
 
@@ -641,7 +641,7 @@ public final class RichWidgetBlock extends RichMessageLayout.RichBlock
 
     @Override
     public void onBubbleHold() {
-        ChatMessageCell cell = root.getCell();
+        RichMessageHost cell = root.getCell();
         if (cell != null) cell.onWidgetHold();
     }
 

@@ -327,7 +327,7 @@ public class WebInstantView {
             return;
         }
 
-        Context context = LaunchActivity.instance;
+        Context context = org.telegram.messenger.UiEdition.activity();
         if (context == null) context = ApplicationLoader.applicationContext;
 
         final Activity activity = AndroidUtilities.findActivity(context);

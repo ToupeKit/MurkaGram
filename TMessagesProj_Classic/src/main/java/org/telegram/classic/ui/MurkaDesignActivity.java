@@ -65,6 +65,7 @@ public class MurkaDesignActivity extends UniversalFragment {
     private static final int ID_MD3_SWITCHES = 18;
     private static final int ID_EDITED_ICON = 19; // MurkaGram: «Заменять «изменено» иконкой»
     private static final int ID_DESIGN_PACKS = 20; // MurkaGram: «Пакеты интерфейса» (там же выбор интерфейса 13.2.2 / 12.2.10)
+    private static final int ID_BOLD_TEXT = 21; // MurkaGram: «Жирный текст»
     private static final int ID_DRAWER = 50; // MurkaGram: «Настройки бокового меню»
 
     private static final int REQUEST_FONT_FILE = 7701;
@@ -85,6 +86,7 @@ public class MurkaDesignActivity extends UniversalFragment {
         items.add(UItem.asCheck(ID_SPRING, LocaleController.getString(R.string.MurkaSpringAnimation)).setChecked(MurkaConfig.springAnimation));
         items.add(UItem.asCheck(ID_MD3, LocaleController.getString(R.string.MurkaMD3Design)).setChecked(MurkaConfig.md3Design)); // MurkaGram
         items.add(UItem.asButton(ID_FONT, LocaleController.getString(R.string.MurkaFont), getFontModeName(MurkaConfig.fontMode)));
+        items.add(UItem.asButton(ID_BOLD_TEXT, LocaleController.getString(R.string.MurkaBoldText), MurkaBoldTextActivity.getStateName())); // MurkaGram: «Жирный текст»
         items.add(UItem.asButton(ID_DESIGN_PACKS, LocaleController.getString(R.string.MurkaDesignPacks))); // MurkaGram: «Пакеты интерфейса»
         items.add(UItem.asButton(ID_DRAWER, LocaleController.getString(R.string.MurkaDrawerSettings))); // MurkaGram
         items.add(UItem.asShadow(null));
@@ -250,6 +252,8 @@ public class MurkaDesignActivity extends UniversalFragment {
             showEmojiDialog();
         } else if (item.id == ID_FONT) {
             showFontDialog();
+        } else if (item.id == ID_BOLD_TEXT) { // MurkaGram: «Жирный текст»
+            presentFragment(new MurkaBoldTextActivity());
         } else if (item.id == ID_DRAWER) { // MurkaGram
             presentFragment(new MurkaDrawerSettingsActivity());
         } else if (item.id == ID_DESIGN_PACKS) { // MurkaGram: «Пакеты интерфейса»

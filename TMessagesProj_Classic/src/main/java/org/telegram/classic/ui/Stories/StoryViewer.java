@@ -1408,9 +1408,9 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                             LiveStoryPipOverlay.dismiss(false);
                         } else if (livePlayer != null) {
                             if (livePlayer.outgoing || LiveStoryPipOverlay.isVisible(livePlayer)) {
-                                if (livePlayer.getDisplaySink() == liveView.getSink())
+                                if (liveView.isAttachedTo(livePlayer))
                                     return;
-                                livePlayer.setDisplaySink(null);
+                                livePlayer.clearDisplay();
                             } else {
                                 livePlayer.destroy();
                             }
@@ -1438,18 +1438,18 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                             if (LivePlayer.recording != null && LivePlayer.recording.equals(call)) {
                                 livePlayer = LivePlayer.recording;
                             } else {
-                                livePlayer = new LivePlayer(context, currentAccount, storyItem, dialogId, storyId, rtmp_stream, call);
+                                livePlayer = LivePlayer.create(context, currentAccount, storyItem, dialogId, storyId, rtmp_stream, call);
                             }
                         }
                         if (pipLiveView != null) {
-                            livePlayer.setDisplaySink(pipLiveView.getSink());
+                            pipLiveView.attachPlayer(livePlayer);
                         } else {
-                            livePlayer.setDisplaySink(liveView.getSink());
+                            liveView.attachPlayer(livePlayer);
                         }
                         currentPlayerScope = scope;
                         currentPlayerScope.firstFrameRendered = false;
                         currentPlayerScope.renderView = aspectRatioFrameLayout;
-                        currentPlayerScope.textureView = liveView.textureView;
+                        currentPlayerScope.textureView = liveView.getVideoTextureView();
                         currentPlayerScope.surfaceView = liveView.surfaceView;
                         currentPlayerScope.livePlayer = livePlayer;
                         liveView.setScope(dialogId, currentPlayerScope);
@@ -1465,7 +1465,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                         }
                         if (livePlayer != null) {
                             if (livePlayer.outgoing) {
-                                livePlayer.setDisplaySink(null);
+                                livePlayer.clearDisplay();
                             } else {
                                 livePlayer.destroy();
                             }
@@ -1485,7 +1485,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                         }
                         if (livePlayer != null) {
                             if (livePlayer.outgoing) {
-                                livePlayer.setDisplaySink(null);
+                                livePlayer.clearDisplay();
                             } else {
                                 livePlayer.destroy();
                             }
@@ -2317,7 +2317,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                 peerStoriesView.progressToDismissUpdated();
             }
             if (livePlayer != null) {
-                livePlayer.setVolume((1.0f - progressToDismiss) * progressToOpen);
+                updateLivePlayerVolume();
             }
         }
 
@@ -2352,7 +2352,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                 containerView.checkHwAcceleration(progressToOpen);
             }
             if (livePlayer != null) {
-                livePlayer.setVolume((1.0f - progressToDismiss) * progressToOpen);
+                updateLivePlayerVolume();
             }
             checkNavBarColor();
             if (windowView != null) {
@@ -2389,7 +2389,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                     peerStoriesView.updatePosition();
                 }
                 if (livePlayer != null) {
-                    livePlayer.setVolume((1.0f - progressToDismiss) * progressToOpen);
+                    updateLivePlayerVolume();
                 }
 
                 if (showViewsAfterOpening) {
@@ -2510,7 +2510,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                 windowView.invalidate();
             }
             if (livePlayer != null) {
-                livePlayer.setVolume((1.0f - progressToDismiss) * progressToOpen);
+                updateLivePlayerVolume();
             }
         });
         if (!backAnimation) {
@@ -2614,7 +2614,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         }
         if (livePlayer != null && !LiveStoryPipOverlay.isVisible(livePlayer)) {
             if (livePlayer.outgoing) {
-                livePlayer.setDisplaySink(null);
+                livePlayer.clearDisplay();
             } else {
                 livePlayer.destroy();
             }
@@ -3026,7 +3026,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
             }
             if (livePlayer != null) {
                 if (livePlayer.outgoing) {
-                    livePlayer.setDisplaySink(null);
+                    livePlayer.clearDisplay();
                 } else {
                     livePlayer.destroy();
                 }
@@ -3186,6 +3186,11 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
 //        }
     }
 
+    // MurkaGram: dual UI, LivePlayer.setVolume() of the core knows only the modern PiP; in the classic one the stream stays loud
+    private void updateLivePlayerVolume() {
+        livePlayer.setVolume(LiveStoryPipOverlay.isVisible(livePlayer) ? 1.0f : (1.0f - progressToDismiss) * progressToOpen);
+    }
+
     public void switchToPip() {
         if (livePlayer == null || fragment == null || liveView == null) {
             return;
@@ -3230,7 +3235,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         if (pipLiveView != null) {
             pipLiveView.setOnFirstFrameCallback(firstFrameCallback);
 
-            livePlayer.setDisplaySink(pipLiveView.getSink());
+            pipLiveView.attachPlayer(livePlayer);
         }
 
         if (ATTACH_TO_FRAGMENT) {
@@ -3261,6 +3266,6 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
 //        windowViewSkipRender = false;
         windowView.invalidate();
 
-        livePlayer.setDisplaySink(liveView.getSink());
+        liveView.attachPlayer(livePlayer);
     }
 }

@@ -121,6 +121,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -176,8 +177,7 @@ import org.telegram.ui.Components.ForegroundColorSpanThemable;
 import org.telegram.ui.Components.ForegroundDetector;
 import org.telegram.ui.Components.HideViewAfterAnimation;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
-import org.telegram.ui.Components.PipRoundVideoView;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ShareAlert;
 import org.telegram.ui.Components.TableView;
@@ -193,6 +193,7 @@ import org.telegram.ui.Stories.StoryMediaAreasView;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.ui.ThemePreviewActivity;
 import org.telegram.ui.WallpapersListActivity;
+import org.telegram.utils.pip.PipCoordinator;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -260,17 +261,41 @@ public class AndroidUtilities {
     public static ThreadLocal<byte[]> readBufferLocal = new ThreadLocal<>();
     public static ThreadLocal<byte[]> bufferLocal = new ThreadLocal<>();
 
+    // MurkaGram: «Жирный текст» — где используется жирный шрифт (номера битов MurkaConfig.boldDisabled, не менять)
+    public static final int BOLD_OTHER = 0;
+    public static final int BOLD_CHAT_LIST = 1;
+    public static final int BOLD_TITLES = 2;
+    public static final int BOLD_SENDERS = 3;
+    public static final int BOLD_MESSAGES = 4;
+    public static final int BOLD_BUTTONS = 5;
+    public static final int BOLD_HEADERS = 6;
+
     public static Typeface bold() {
+        return bold(BOLD_OTHER); // MurkaGram
+    }
+
+    // MurkaGram: жирный шрифт для категории BOLD_*; если она выключена — обычный шрифт текущего режима
+    public static Typeface bold(int category) {
+        if (MurkaConfig.isBoldEnabled(category)) {
+            return murkaRealBold();
+        }
+        final Typeface custom = getMurkaCustomTypeface();
+        return custom != null ? custom : Typeface.DEFAULT;
+    }
+
+    // MurkaGram: жирный курсив для категории BOLD_*; если она выключена — обычный курсив
+    public static Typeface boldItalic(int category) {
+        return getTypeface(MurkaConfig.isBoldEnabled(category) ? TYPEFACE_ROBOTO_MEDIUM_ITALIC : "fonts/ritalic.ttf");
+    }
+
+    // MurkaGram: жирный шрифт без учёта настроек «Жирный текст» (бывшее тело bold())
+    public static Typeface murkaRealBold() {
         if (mediumTypeface == null) {
             // MurkaGram: шрифт из раздела «Дизайн» («Системный» / «Свой»)
             final Typeface murkaBase = murkaBaseTypeface();
             if (murkaBase != null) {
                 try {
-                    if (murkaFontMode() == MurkaConfig.FONT_SYSTEM) {
-                        mediumTypeface = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? Typeface.create(Typeface.DEFAULT, 500, false) : Typeface.create("sans-serif-medium", Typeface.NORMAL);
-                    } else {
-                        mediumTypeface = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? Typeface.create(murkaBase, 600, false) : Typeface.create(murkaBase, Typeface.BOLD);
-                    }
+                    mediumTypeface = murkaBoldTypeface(murkaBase, false);
                 } catch (Throwable e) {
                     FileLog.e(e);
                     mediumTypeface = null;
@@ -345,6 +370,30 @@ public class AndroidUtilities {
             return getMurkaCustomTypeface();
         }
         return null;
+    }
+
+    // MurkaGram: жирное начертание для «Системный»/«Свой». Вес 500 — только если он у системного шрифта действительно есть:
+    // у шрифтов производителей часто лишь 400 и 700, тогда 500 превращается в обычный 400 и жирный не виден.
+    // Для 700 Android сам утолщает контур (fake bold), если жирного файла нет.
+    private static Typeface murkaBoldTypeface(Typeface base, boolean italic) {
+        final boolean p = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P;
+        if (murkaFontMode() == MurkaConfig.FONT_SYSTEM) {
+            final Typeface medium = p ? Typeface.create(base, 500, false) : Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            if (murkaDiffers(base, medium, "MurkaGram bold") && murkaDiffers(base, medium, "Жирный шрифт")) {
+                return !italic ? medium : p ? Typeface.create(base, 500, true) : Typeface.create(medium, Typeface.ITALIC);
+            }
+        }
+        return p ? Typeface.create(base, 700, italic) : Typeface.create(base, italic ? Typeface.BOLD_ITALIC : Typeface.BOLD);
+    }
+
+    // MurkaGram: разные ли это начертания (у более жирного другая ширина букв)
+    private static boolean murkaDiffers(Typeface a, Typeface b, String text) {
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);
+        paint.setTextSize(200);
+        paint.setTypeface(a);
+        final float width = paint.measureText(text);
+        paint.setTypeface(b);
+        return Math.abs(paint.measureText(text) - width) > 1f;
     }
 
     // MurkaGram: обычное начертание для основных текстов (только для режима «Свой»), иначе null
@@ -425,10 +474,9 @@ public class AndroidUtilities {
                 return null;
             }
             if (TYPEFACE_ROBOTO_MEDIUM.equals(assetPath)) {
-                return bold();
+                return murkaRealBold();
             } else if (TYPEFACE_ROBOTO_MEDIUM_ITALIC.equals(assetPath)) {
-                final int weight = murkaFontMode() == MurkaConfig.FONT_SYSTEM ? 500 : 600;
-                return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? Typeface.create(base, weight, true) : Typeface.create(base, Typeface.BOLD_ITALIC);
+                return murkaBoldTypeface(base, true);
             } else {
                 return Typeface.create(base, Typeface.ITALIC);
             }
@@ -1285,6 +1333,23 @@ public class AndroidUtilities {
         return AndroidUtilities.computePerceivedBrightness(color) < 0.721f;
     }
 
+    private static volatile android.os.Handler pixelCopyHandler;
+
+    private static android.os.Handler getPixelCopyHandler() {
+        android.os.Handler handler = pixelCopyHandler;
+        if (handler == null) {
+            synchronized (AndroidUtilities.class) {
+                handler = pixelCopyHandler;
+                if (handler == null) {
+                    android.os.HandlerThread thread = new android.os.HandlerThread("pixelCopyThread");
+                    thread.start();
+                    handler = pixelCopyHandler = new android.os.Handler(thread.getLooper());
+                }
+            }
+        }
+        return handler;
+    }
+
     @RequiresApi(api = Build.VERSION_CODES.N)
     public static void getBitmapFromSurface(SurfaceView surfaceView, Bitmap surfaceBitmap) {
         if (surfaceView == null || !surfaceView.getHolder().getSurface().isValid()) {
@@ -1293,9 +1358,9 @@ public class AndroidUtilities {
         CountDownLatch countDownLatch = new CountDownLatch(1);
         PixelCopy.request(surfaceView, surfaceBitmap, copyResult -> {
             countDownLatch.countDown();
-        }, Utilities.searchQueue.getHandlerSync());
+        }, getPixelCopyHandler());
         try {
-            countDownLatch.await();
+            countDownLatch.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
@@ -1319,9 +1384,9 @@ public class AndroidUtilities {
         CountDownLatch countDownLatch = new CountDownLatch(1);
         PixelCopy.request(surface, surfaceBitmap, copyResult -> {
             countDownLatch.countDown();
-        }, Utilities.searchQueue.getHandlerSync());
+        }, getPixelCopyHandler());
         try {
-            countDownLatch.await();
+            countDownLatch.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
@@ -1340,17 +1405,20 @@ public class AndroidUtilities {
         PixelCopy.request(window, bitmap, copyResult -> {
             success[0] = copyResult == PixelCopy.SUCCESS;
             countDownLatch.countDown();
-        }, Utilities.searchQueue.getHandlerSync());
+        }, getPixelCopyHandler());
+        boolean finished = false;
         try {
-            countDownLatch.await();
+            finished = countDownLatch.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
 
-        if (success[0]) {
+        if (finished && success[0]) {
             return bitmap;
         } else {
-            bitmap.recycle();
+            if (finished) {
+                bitmap.recycle();
+            }
             return null;
         }
     }
@@ -3104,7 +3172,62 @@ public class AndroidUtilities {
     }
 
     public static void setPreferredMaxRefreshRate(Window window) {
-        setPreferredMaxRefreshRate(window, screenMaxRefreshRate);
+        murkaKeepMaxRefreshRate(window); // MurkaGram: also works before the window is shown, respects the system power saver
+    }
+
+    // MurkaGram: the system chooses the refresh rate by the windows on the screen. A window without a request (dialogs, sheets) gets
+    // the rate of its content, e.g. 60 Hz for a 30 fps camera preview in the attach sheet. Every window asks for the top rate itself.
+    // In the system power saver mode there is no request at all: the system decides. True if the parameters have changed.
+    public static boolean murkaKeepMaxRefreshRate(WindowManager.LayoutParams params) {
+        if (params == null) {
+            return false;
+        }
+        final boolean powerSaver = murkaIsSystemPowerSaver();
+        final float rate = powerSaver ? 0 : screenMaxRefreshRate;
+        boolean changed = false;
+        if (Math.abs(params.preferredRefreshRate - rate) > 0.2f) {
+            params.preferredRefreshRate = rate;
+            changed = true;
+        }
+        if (Build.VERSION.SDK_INT >= 35 && params.isFrameRatePowerSavingsBalanced() != powerSaver) {
+            // Android 15+: views vote for the rate of the window by the size and speed of what they draw; not for our windows
+            params.setFrameRatePowerSavingsBalanced(powerSaver);
+            changed = true;
+        }
+        return changed;
+    }
+
+    public static void murkaKeepMaxRefreshRate(Window window) {
+        if (window == null) {
+            return;
+        }
+        try {
+            final WindowManager.LayoutParams params = window.getAttributes();
+            if (murkaKeepMaxRefreshRate(params)) {
+                window.setAttributes(params);
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    // MurkaGram: for a PopupWindow, after it is shown (its window parameters are not available before)
+    public static void murkaKeepMaxRefreshRate(PopupWindow popupWindow) {
+        final View content = popupWindow == null ? null : popupWindow.getContentView();
+        final View root = content == null ? null : content.getRootView();
+        if (root == null || !popupWindow.isShowing() || !(root.getLayoutParams() instanceof WindowManager.LayoutParams)) {
+            return;
+        }
+        setPreferredMaxRefreshRate((WindowManager) content.getContext().getSystemService(Context.WINDOW_SERVICE), root, (WindowManager.LayoutParams) root.getLayoutParams());
+    }
+
+    private static boolean murkaIsSystemPowerSaver() {
+        try {
+            final PowerManager powerManager = (PowerManager) ApplicationLoader.applicationContext.getSystemService(Context.POWER_SERVICE);
+            return powerManager != null && powerManager.isPowerSaveMode();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public static void setPreferredMaxRefreshRate(Window window, float rate) {
@@ -3122,8 +3245,7 @@ public class AndroidUtilities {
 
     public static void setPreferredMaxRefreshRate(WindowManager wm, View windowView, WindowManager.LayoutParams params) {
         if (wm == null) return;
-        if (Math.abs(params.preferredRefreshRate - screenMaxRefreshRate) > 0.2) {
-            params.preferredRefreshRate = screenMaxRefreshRate;
+        if (murkaKeepMaxRefreshRate(params)) { // MurkaGram
             if (windowView.isAttachedToWindow()) {
                 try {
                     wm.updateViewLayout(windowView, params);
@@ -6291,7 +6413,7 @@ public class AndroidUtilities {
             }
             if (!(
                 lastGlobalView instanceof AlertDialog.AlertDialogView ||
-                lastGlobalView instanceof PipRoundVideoView.PipFrameLayout
+                PipCoordinator.isFloatingWindow(lastGlobalView)
             )) break;
         }
         return lastGlobalView != getRootView(fragment.getParentLayout().getView());
@@ -6346,7 +6468,7 @@ public class AndroidUtilities {
             canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite));
             for (int i = 0; i < finalViews.size(); ++i) {
                 View view = finalViews.get(i);
-                if (view instanceof PipRoundVideoView.PipFrameLayout || (exclude != null && exclude.contains(view))) {
+                if (PipCoordinator.isFloatingWindow(view) || (exclude != null && exclude.contains(view))) {
                     continue;
                 }
 

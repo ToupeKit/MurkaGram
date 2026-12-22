@@ -101,7 +101,7 @@ import org.telegram.classic.ui.Components.Easings;
 import org.telegram.classic.ui.Components.FlickerLoadingView;
 import org.telegram.classic.ui.Components.HideViewAfterAnimation;
 import org.telegram.classic.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.classic.ui.Components.RLottieImageView;
 import org.telegram.classic.ui.Components.RecyclerListView;
@@ -646,18 +646,14 @@ public class QrActivity extends BaseFragment {
                 prevQrColors = new int[4];
                 System.arraycopy(newQrColors, 0, prevQrColors, 0, 4);
             }
-            currMotionDrawable.setAlpha(255);
-            currMotionDrawable.setBackgroundAlpha(0f);
+            currMotionDrawable.setAlpha(0); // MurkaGram: 13.4.6, setAlpha is the alpha of the whole wallpaper, no separate background alpha
             patternAlphaAnimator = ValueAnimator.ofFloat(0f, 1f);
             patternAlphaAnimator.addUpdateListener(animation -> {
                 float progress = (float) animation.getAnimatedValue();
                 if (prevMotionDrawable != null) {
-                    prevMotionDrawable.setBackgroundAlpha(1f);
                     prevMotionDrawable.setPatternAlpha(1f - progress);
                 }
-                currMotionDrawable.setBackgroundAlpha(progress);
-                currMotionDrawable.setPatternAlpha(progress);
-//                currMotionDrawable.setAlpha((int) (255f * progress));
+                currMotionDrawable.setAlpha((int) (255f * progress));
                 if (newQrColors != null) {
                     int color1 = ColorUtils.blendARGB(prevQrColors[0], newQrColors[0], progress);
                     int color2 = ColorUtils.blendARGB(prevQrColors[1], newQrColors[1], progress);
@@ -676,7 +672,7 @@ public class QrActivity extends BaseFragment {
                     }
                     prevMotionDrawable = null;
                     patternAlphaAnimator = null;
-                    currMotionDrawable.setBackgroundAlpha(1f);
+                    currMotionDrawable.setAlpha(255);
                     currMotionDrawable.setPatternAlpha(1f);
                 }
 

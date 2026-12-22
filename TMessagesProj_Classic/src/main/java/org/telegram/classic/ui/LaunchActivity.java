@@ -209,7 +209,6 @@ import org.telegram.classic.ui.Components.MediaActivity;
 import org.telegram.classic.ui.Components.PasscodeView;
 import org.telegram.classic.ui.Components.PasscodeViewDialog;
 import org.telegram.classic.ui.Components.PhonebookShareAlert;
-import org.telegram.classic.ui.Components.PipRoundVideoView;
 import org.telegram.classic.ui.Components.PipVideoOverlay;
 import org.telegram.classic.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.classic.ui.Components.Premium.PremiumFeatureBottomSheet;
@@ -251,7 +250,7 @@ import org.telegram.classic.ui.TON.TONIntroActivity;
 import org.telegram.classic.ui.bots.BotWebViewAttachedSheet;
 import org.telegram.classic.ui.bots.BotWebViewSheet;
 import org.telegram.classic.ui.bots.WebViewRequestProps;
-import org.webrtc.voiceengine.WebRtcAudioTrack;
+import org.telegram.messenger.voip.CallAudioDevice; // MurkaGram: 13.4.6
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -751,6 +750,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     args.putLong("dialog_id", UserConfig.getInstance(currentAccount).getClientUserId());
                     args.putInt("type", MediaActivity.TYPE_STORIES);
                     presentFragment(new MediaActivity(args, null));
+                } else if (id == DrawerLayoutAdapter.ID_MURKA_NEWS) { // MurkaGram: «Новости»
+                    drawerLayoutContainer.closeDrawer(false);
+                    org.telegram.ui.MurkaHostActivity.open(LaunchActivity.this, new org.telegram.ui.NewsActivity().murkaSetStandalone());
                 } else if (id == DrawerLayoutAdapter.ID_MURKA_GHOST) { // MurkaGram: «Включить/Выключить режим призрака»
                     MurkaConfig.toggleGhostModeAndApply(); // постит murkaDrawerItemsChanged → подпись в меню обновится
                     // MurkaGram: закрываем меню и показываем уведомление о новом состоянии
@@ -2139,7 +2141,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                         if (BuildVars.LOGS_ENABLED) {
                                             FileLog.d("export path = " + originalPath);
                                         }
-                                        Set<String> exportUris = MessagesController.getInstance(intentAccount[0]).exportUri;
+                                        Set<String> exportUris = MessagesController.getInstance(intentAccount[0]).config.exportUri.get();
                                         String fileName = FileLoader.fixFileName(MediaController.getFileName(uri));
                                         for (String u : exportUris) {
                                             try {
@@ -2246,7 +2248,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                     photoPathsArray.add(info);
                                 }
                             } else {
-                                Set<String> exportUris = MessagesController.getInstance(intentAccount[0]).exportUri;
+                                Set<String> exportUris = MessagesController.getInstance(intentAccount[0]).config.exportUri.get();
                                 for (int a = 0; a < uris.size(); a++) {
                                     Parcelable parcelable = uris.get(a);
                                     if (!(parcelable instanceof Uri)) {
@@ -4137,7 +4139,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_IMPORT_HISTORY_GROUPS);
                     } else {
                         String uri = importUri.toString();
-                        Set<String> uris = MessagesController.getInstance(intentAccount).exportPrivateUri;
+                        Set<String> uris = MessagesController.getInstance(intentAccount).config.exportPrivateUri.get();
                         boolean ok = false;
                         for (String u : uris) {
                             if (uri.contains(u)) {
@@ -4147,7 +4149,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             }
                         }
                         if (!ok) {
-                            uris = MessagesController.getInstance(intentAccount).exportGroupUri;
+                            uris = MessagesController.getInstance(intentAccount).config.exportGroupUri.get();
                             for (String u : uris) {
                                 if (uri.contains(u)) {
                                     args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_IMPORT_HISTORY_GROUPS);
@@ -7005,6 +7007,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (murkaRedirected) { super.onPause(); return; } // MurkaGram: dual UI, trampoline
         super.onPause();
         isResumed = false;
+        org.telegram.utils.twidget.WidgetMedia.onAppPaused(true); // MurkaGram: widgets in messages
         pipActivityHandler.onPause();
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
         ApplicationLoader.mainInterfacePaused = true;
@@ -7144,11 +7147,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (GroupCallActivity.groupCallInstance != null) {
             GroupCallActivity.groupCallInstance.dismissInternal();
         }
-        org.telegram.ui.Components.PipRoundVideoView pipRoundVideoView = org.telegram.ui.Components.PipRoundVideoView.getInstance(); // MurkaGram: dual UI, the core (MediaController) shows the shared round-video PiP
+        // MurkaGram: 13.4.6, the round video window belongs to the core (PipCoordinator), which the classic activity is not attached to
+        org.telegram.utils.pip.PipSession roundVideoPip = MediaController.getInstance().isPiPShown() ? org.telegram.utils.pip.PipCoordinator.getInstance().findFloating() : null;
         MediaController.getInstance().setBaseActivity(this, false);
         MediaController.getInstance().setFeedbackView(feedbackView, false);
-        if (pipRoundVideoView != null) {
-            pipRoundVideoView.close(false);
+        if (roundVideoPip != null) {
+            roundVideoPip.dismiss();
         }
         Theme.destroyResources();
         EmbedBottomSheet embedBottomSheet = EmbedBottomSheet.getInstance();
@@ -7203,7 +7207,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         if (murkaRedirected) { super.onResume(); return; } // MurkaGram: dual UI, trampoline
+        org.telegram.messenger.UiEdition.setHostBridge(null); // MurkaGram: dual UI, no modern host above any more
         super.onResume();
+        AndroidUtilities.setPreferredMaxRefreshRate(getWindow()); // MurkaGram: was set only after a configuration change
+        org.telegram.utils.twidget.WidgetMedia.onAppPaused(false); // MurkaGram: widgets in messages
         isResumed = true;
         pipActivityHandler.onResume();
         org.telegram.messenger.MurkaBadges.fetchIfNeeded(); // MurkaGram: «Бейджики» — обновить конфиг, если давно не обновляли
@@ -7260,8 +7267,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             PhotoViewer.getInstance().onResume();
         }
         StoryRecorder.onResume();
-        org.telegram.ui.Components.PipRoundVideoView pipRoundVideoView = org.telegram.ui.Components.PipRoundVideoView.getInstance(); // MurkaGram: dual UI, the core (MediaController) shows the shared round-video PiP
-        if (pipRoundVideoView != null && MediaController.getInstance().isMessagePaused()) {
+        if (MediaController.getInstance().isPiPShown() && MediaController.getInstance().isMessagePaused()) {
             MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
             if (messageObject != null) {
                 MediaController.getInstance().seekToProgress(messageObject, messageObject.audioProgress);
@@ -7356,10 +7362,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         super.onConfigurationChanged(newConfig);
         pipActivityHandler.onConfigurationChanged(newConfig);
         checkLayout();
-        org.telegram.ui.Components.PipRoundVideoView pipRoundVideoView = org.telegram.ui.Components.PipRoundVideoView.getInstance(); // MurkaGram: dual UI, the core (MediaController) shows the shared round-video PiP
-        if (pipRoundVideoView != null) {
-            pipRoundVideoView.onConfigurationChanged();
-        }
+        org.telegram.utils.pip.PipCoordinator.getInstance().onConfigurationChanged(newConfig); // MurkaGram: 13.4.6, the round video window
         EmbedBottomSheet embedBottomSheet = EmbedBottomSheet.getInstance();
         if (embedBottomSheet != null) {
             embedBottomSheet.onConfigurationChanged(newConfig);
@@ -7392,12 +7395,22 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     @SuppressWarnings("unchecked")
     public void didReceivedNotification(int id, final int account, Object... args) {
+        // MurkaGram: dual UI, MurkaHostActivity is above and shows these itself
+        if (org.telegram.messenger.UiEdition.isHostActive() && (id == NotificationCenter.needShowAlert && (Integer) args[0] != 4 || id == NotificationCenter.openArticle
+                || id == NotificationCenter.showBulletin || id == NotificationCenter.billingConfirmPurchaseError
+                || id == NotificationCenter.currentUserShowLimitReachedDialog || id == NotificationCenter.guardBotDecisionResult)) {
+            return;
+        }
+        // MurkaGram: dual UI, a theme of the modern Theme class cannot be applied here
+        if (id == NotificationCenter.needSetDayNightTheme && !(args[0] instanceof Theme.ThemeInfo)) {
+            return;
+        }
         if (id == NotificationCenter.appDidLogout) {
             switchToAvailableAccountOrLogout();
         } else if (id == NotificationCenter.openBoostForUsersDialog) {
             long dialogId = (long) args[0];
             ChatMessageCell chatMessageCell = null;
-            if (args.length > 1) {
+            if (args.length > 1 && args[1] instanceof ChatMessageCell) { // MurkaGram: dual UI, + instanceof
                 chatMessageCell = (ChatMessageCell) args[1];
             }
             processBoostDialog(dialogId, null, null, chatMessageCell);
@@ -8668,12 +8681,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (event.getAction() == KeyEvent.ACTION_DOWN && (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP || event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             if (VoIPService.getSharedInstance() != null) {
                 if (Build.VERSION.SDK_INT >= 32) {
-                    boolean oldValue = WebRtcAudioTrack.isSpeakerMuted();
+                    boolean oldValue = CallAudioDevice.isSpeakerMuted();
                     AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
                     int minVolume = am.getStreamMinVolume(AudioManager.STREAM_VOICE_CALL);
                     boolean mute = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) == minVolume && event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN;
-                    WebRtcAudioTrack.setSpeakerMute(mute);
-                    if (oldValue != WebRtcAudioTrack.isSpeakerMuted()) {
+                    CallAudioDevice.setSpeakerMute(mute);
+                    if (oldValue != CallAudioDevice.isSpeakerMuted()) {
                         showVoiceChatTooltip(mute ? UndoView.ACTION_VOIP_SOUND_MUTED : UndoView.ACTION_VOIP_SOUND_UNMUTED);
                     }
                 }

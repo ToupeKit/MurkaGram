@@ -152,7 +152,6 @@ public final class ModernUiBridge implements UiBridge {
             lastFragment.getContext(),
             lastFragment.getResourceProvider(),
             amount,
-            false,
             onTopUp
         ).show();
     }

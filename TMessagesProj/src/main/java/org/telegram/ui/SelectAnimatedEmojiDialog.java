@@ -380,6 +380,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         @Override
         public void showAsDropDown(View anchor, int xoff, int yoff) {
             super.showAsDropDown(anchor, xoff, yoff);
+            AndroidUtilities.murkaKeepMaxRefreshRate(this); // MurkaGram: this window asks for the top refresh rate itself
             registerListener(anchor);
         }
 
@@ -392,6 +393,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         @Override
         public void showAtLocation(View parent, int gravity, int x, int y) {
             super.showAtLocation(parent, gravity, x, y);
+            AndroidUtilities.murkaKeepMaxRefreshRate(this); // MurkaGram: this window asks for the top refresh rate itself
             unregisterListener();
         }
 
@@ -1386,9 +1388,9 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                 drawableToBounds = new Rect();
             }
             final float xmagic = (scale > 1f && scale < 1.5f ? 2 : 0);
-            final float ymagic = -(scale > 1.5f ? (bounds.height() * .81f + 1) : 0);
+            final float pivotY = scrimDrawableParent == null ? 0 : scrimDrawableParent.getPivotY();
             final float cx = emojiX + xmagic;
-            final float cy = bounds.centerY() * (scale - 1) + ymagic + (!isBottom() ? dp(topMarginDp) : getMeasuredHeight() - dp(topMarginDp) / 2f) + getScrimDrawableTranslationY();
+            final float cy = (bounds.centerY() - pivotY) * (scale - 1) +(!isBottom() ? dp(topMarginDp) : getMeasuredHeight() - dp(topMarginDp) / 2f) + getScrimDrawableTranslationY();
             final float sw = bounds.width() * scale / 2f;
             final float sh = bounds.height() * scale / 2f;
             drawableToBounds.set((int) (cx - sw), (int) (cy - sh), (int) (cx + sw), (int) (cy + sh));
@@ -6110,6 +6112,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                 if (Build.VERSION.SDK_INT >= 28) {
                     params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                 }
+                AndroidUtilities.murkaKeepMaxRefreshRate(params); // MurkaGram: this window asks for the top refresh rate itself
                 window.setAttributes(params);
             }
 

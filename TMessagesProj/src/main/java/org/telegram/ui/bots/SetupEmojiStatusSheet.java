@@ -130,7 +130,7 @@ public class SetupEmojiStatusSheet {
                         @Override
                         public Activity getParentActivity() {
                             Activity activity = AndroidUtilities.findActivity(ApplicationLoader.applicationContext);
-                            if (activity == null) activity = LaunchActivity.instance;
+                            if (activity == null) activity = org.telegram.messenger.UiEdition.activity();
                             return activity;
                         }
                     }, PremiumPreviewFragment.PREMIUM_FEATURE_EMOJI_STATUS, false).show();
@@ -228,7 +228,7 @@ public class SetupEmojiStatusSheet {
                         @Override
                         public Activity getParentActivity() {
                             Activity activity = AndroidUtilities.findActivity(ApplicationLoader.applicationContext);
-                            if (activity == null) activity = LaunchActivity.instance;
+                            if (activity == null) activity = org.telegram.messenger.UiEdition.activity();
                             return activity;
                         }
                     }, PremiumPreviewFragment.PREMIUM_FEATURE_EMOJI_STATUS, false).show();

@@ -175,6 +175,8 @@ import org.telegram.classic.ui.Stories.StoryViewer;
 import org.telegram.classic.ui.Stories.StoryWaveEffectView;
 import org.telegram.classic.ui.WrappedResourceProvider;
 
+import org.telegram.utils.gallery.GalleryStore;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
@@ -2386,8 +2388,8 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                 if (visibleBulletin != null && visibleBulletin.tag == 2) {
                     return false;
                 }
-                final int symbols = MessagesController.getInstance(currentAccount).storyCaptionLengthLimitPremium;
-                final int times = Math.round((float) symbols / MessagesController.getInstance(currentAccount).storyCaptionLengthLimitDefault);
+                final int symbols = MessagesController.getInstance(currentAccount).config.storyCaptionLengthLimitPremium.get();
+                final int times = Math.round((float) symbols / MessagesController.getInstance(currentAccount).config.storyCaptionLengthLimitDefault.get());
                 SpannableStringBuilder text = AndroidUtilities.replaceTags(formatPluralString("CaptionPremiumSubtitle", times, "" + symbols));
                 int startIndex = text.toString().indexOf("__");
                 if (startIndex >= 0) {
@@ -3392,7 +3394,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
                                 final TLRPC.InputGroupCall finalCall = call;
                                 AndroidUtilities.runOnUIThread(() -> {
                                     if (!isRtmpStream) {
-                                        LivePlayer.recording = new LivePlayer(getContext(), currentAccount, finalStoryItem, dialogId, finalStoryItem.id, isRtmpStream, finalCall, true, isFrontface);
+                                        LivePlayer.recording = LivePlayer.create(getContext(), currentAccount, finalStoryItem, dialogId, finalStoryItem.id, isRtmpStream, finalCall, true, isFrontface);
                                     }
 
                                     if (fromSourceView != null) {
@@ -7383,20 +7385,7 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.albumsDidLoad) {
-            if (recordControl != null) {
-                recordControl.updateGalleryImage();
-            }
-            if (lastGallerySelectedAlbum != null && MediaController.allMediaAlbums != null) {
-                for (int a = 0; a < MediaController.allMediaAlbums.size(); a++) {
-                    MediaController.AlbumEntry entry = MediaController.allMediaAlbums.get(a);
-                    if (entry.bucketId == lastGallerySelectedAlbum.bucketId && entry.videoOnly == lastGallerySelectedAlbum.videoOnly) {
-                        lastGallerySelectedAlbum = entry;
-                        break;
-                    }
-                }
-            }
-        } else if (id == NotificationCenter.storiesDraftsUpdated) {
+        if (id == NotificationCenter.storiesDraftsUpdated) {
             if (recordControl != null && !showSavedDraftHint) {
                 recordControl.updateGalleryImage();
             }
@@ -7422,14 +7411,21 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         }
     }
 
+    // MurkaGram: the gallery screen finds the last album again by its folder; the record button shows the newest photo
+    private final GalleryStore.Listener galleryListener = (previous, current, prepared, guids) -> {
+        if (recordControl != null) {
+            recordControl.updateGalleryImage();
+        }
+    };
+
     public void addNotificationObservers() {
-        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.albumsDidLoad);
+        GalleryStore.getInstance().addListener(galleryListener);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.storiesDraftsUpdated);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.storiesLimitUpdate);
     }
 
     public void removeNotificationObservers() {
-        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.albumsDidLoad);
+        GalleryStore.getInstance().removeListener(galleryListener);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.storiesDraftsUpdated);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.storiesLimitUpdate);
     }

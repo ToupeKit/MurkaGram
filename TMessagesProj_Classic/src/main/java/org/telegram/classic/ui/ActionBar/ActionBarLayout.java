@@ -520,6 +520,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     AnimationNotificationsLocker notificationsLocker = new AnimationNotificationsLocker();
     private float themeAnimationValue;
     private boolean animateThemeAfterAnimation;
+    private ThemeAnimationSettings murkaChatThemeAfterAnimation; // MurkaGram: the theme of one chat, waits for the end of a transition or a swipe
     private Theme.ThemeInfo animateSetThemeAfterAnimation;
     private boolean animateSetThemeAfterAnimationApply;
     private boolean animateSetThemeNightAfterAnimation;
@@ -539,7 +540,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     // MurkaGram: spring-анимация открытия/закрытия фрагментов
     private SpringAnimation murkaSpring;
     private boolean murkaSpringClosing; // true -> движущийся (передний) слой = containerViewBack
-    private BaseFragment murkaSpringTop, murkaSpringBottom;
+    private boolean murkaSpringActive;
+    private SpringAnimation murkaSwipeSpring; // MurkaGram: пружина доведения после свайпа назад
+    private static final float MURKA_PARALLAX = 0.25f; // MurkaGram: сдвиг предыдущего экрана (доля ширины)
 
     private float animationProgress;
     private long lastFrameTime;
@@ -812,6 +815,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
     }
 
+    // MurkaGram: сдвигом предыдущего экрана занимается сам layout (spring-переход или свайп назад при включённой spring-анимации)
+    private boolean murkaParallaxActive() {
+        return MurkaConfig.springAnimation && !newBackTransitions() && (murkaSpringActive && transitionAnimationInProgress || startedTracking);
+    }
+
     @Keep
     public void setInnerTranslationX(float value) {
         innerTranslationX = value;
@@ -825,7 +833,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 progress = value / containerView.getMeasuredWidth();
             }
             final BaseFragment prevFragment = fragmentsStack.get(fragmentsStack.size() - 2);
-            prevFragment.onSlideProgress(false, progress);
+            if (murkaParallaxActive()) { // MurkaGram: предыдущий экран едет вместе с пружиной и пальцем, какой бы фрагмент там ни был
+                (murkaSpringClosing ? containerView : containerViewBack).setTranslationX(-containerView.getMeasuredWidth() * MURKA_PARALLAX * (1f - MathUtils.clamp(progress, 0f, 1f)));
+            } else {
+                if (predictiveBackInProgress && containerViewBack.getTranslationX() != 0) { // MurkaGram: predictive back перешёл в режим «карточки»
+                    containerViewBack.setTranslationX(0);
+                }
+                prevFragment.onSlideProgress(false, progress);
+            }
             final BaseFragment currFragment = fragmentsStack.get(fragmentsStack.size() - 1);
             float ratio = MathUtils.clamp(2f * progress, 0f, 1f);
             if (currFragment.isBeginToShow()) {
@@ -1263,6 +1278,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         containerView.setTranslationX(0);
         containerViewBack.setTranslationX(0);
         setInnerTranslationX(0);
+        murkaCheckChatTheme(); // MurkaGram
     }
 
     private void prepareForMoving() {
@@ -1387,6 +1403,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         float velX = velocityTracker.getXVelocity();
                         float velY = velocityTracker.getYVelocity();
                         final boolean backAnimation = (newBackTransitions() ? x < dp(56) / 2 || velX < -1000 : x < containerView.getMeasuredWidth() / 3.0f) && (velX < 3500 || Math.abs(velX) < Math.abs(velY));
+                        murkaReleaseVelocity = velX; // MurkaGram
                         animateBackEndAnimation(backAnimation);
                     } else {
                         maybeStartTracking = false;
@@ -1457,9 +1474,44 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         // return Build.VERSION.SDK_INT >= 33;
     }
 
+    private float murkaReleaseVelocity; // MurkaGram: скорость пальца при отпускании свайпа назад
+
+    // MurkaGram: доведение свайпа назад пружиной; предыдущий экран двигается тем же значением (см. setInnerTranslationX)
+    private boolean murkaStartSwipeSpring(BaseFragment currentFragment, final boolean backAnimation, float velocity) {
+        final float width = containerView.getMeasuredWidth();
+        if (!MurkaConfig.springAnimation || newBackTransitions() || width <= 0 || fragmentsStack.size() < 2
+                || currentFragment.shouldOverrideSlideTransition(false, backAnimation)) {
+            return false;
+        }
+        final SpringAnimation spring = new SpringAnimation(containerView, DynamicAnimation.TRANSLATION_X, backAnimation ? 0 : width);
+        spring.getSpring()
+                .setStiffness(1000f)
+                .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY);
+        spring.setMinValue(0);
+        spring.setStartVelocity(backAnimation ? velocity : Math.max(0, velocity));
+        spring.addUpdateListener((anim, value, v) -> setInnerTranslationX(Math.min(value, width)));
+        spring.addEndListener((anim, canceled, value, v) -> {
+            murkaSwipeSpring = null;
+            predictiveBackInProgress = false;
+            containerView.setAlpha(1.0f);
+            onSlideAnimationEnd(backAnimation);
+        });
+        murkaSwipeSpring = spring;
+        animationInProgress = true;
+        layoutToIgnore = containerViewBack;
+        spring.start();
+        return true;
+    }
+
     private void animateBackEndAnimation(boolean backAnimation) {
         final BaseFragment currentFragment = !fragmentsStack.isEmpty() ? fragmentsStack.get(fragmentsStack.size() - 1) : null;
         if (currentFragment == null) return;
+
+        final float murkaVelocity = murkaReleaseVelocity; // MurkaGram
+        murkaReleaseVelocity = 0;
+        if (murkaStartSwipeSpring(currentFragment, backAnimation, murkaVelocity)) {
+            return;
+        }
 
         float x = containerView.getX();
         AnimatorSet animatorSet = new AnimatorSet();
@@ -1552,7 +1604,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void onAnimationEndCheck(boolean byCheck) {
-        // MurkaGram: остановить spring и снять slide-режим ДО удаления фрагмента из стека
+        // MurkaGram: остановить spring ДО удаления фрагмента из стека
         final boolean murkaWasSpring = murkaStopSpring();
         onCloseAnimationEnd();
         onOpenAnimationEnd();
@@ -1786,13 +1838,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     // MurkaGram: открытие — новый фрагмент (containerView) въезжает справа; закрытие — закрываемый (containerViewBack) уезжает вправо
     private void startMurkaSpring(final boolean open) {
+        murkaStopSpring();
         final float width = containerView.getMeasuredWidth();
         murkaSpringClosing = !open;
+        murkaSpringActive = true;
         final View front = open ? containerView : containerViewBack;
-        murkaSpringTop = open ? newFragment : oldFragment;
-        murkaSpringBottom = open ? oldFragment : newFragment;
-        murkaSpringTop.prepareFragmentToSlide(true, true);
-        murkaSpringBottom.prepareFragmentToSlide(false, true);
 
         containerView.setAlpha(1f);
         containerView.setScaleX(1f);
@@ -1835,21 +1885,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         spring.start();
     }
 
-    // MurkaGram: остановить spring и выключить slide-режим; true, если spring-переход был активен
+    // MurkaGram: остановить spring; true, если spring-переход был активен
     private boolean murkaStopSpring() {
-        final boolean wasSpring = murkaSpring != null || murkaSpringTop != null || murkaSpringBottom != null;
+        final boolean wasSpring = murkaSpring != null || murkaSpringActive;
+        murkaSpringActive = false;
         if (murkaSpring != null) {
             final SpringAnimation s = murkaSpring;
             murkaSpring = null; // до cancel(): cancel() синхронно вызывает end listener
             s.cancel();
-        }
-        if (murkaSpringTop != null) {
-            murkaSpringTop.prepareFragmentToSlide(true, false);
-            murkaSpringTop = null;
-        }
-        if (murkaSpringBottom != null) {
-            murkaSpringBottom.prepareFragmentToSlide(false, false);
-            murkaSpringBottom = null;
         }
         return wasSpring;
     }
@@ -1857,6 +1900,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     // MurkaGram: вызывать после изменения стека
     private void murkaFinishSpring() {
         murkaSpringClosing = false;
+        containerView.setTranslationX(0);
+        containerViewBack.setTranslationX(0);
         setInnerTranslationX(0);
     }
 
@@ -2833,6 +2878,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     public void animateThemedValues(ThemeAnimationSettings settings, Runnable onDone) {
+        if ((transitionAnimationInProgress || startedTracking) && settings.resourcesProvider != null) {
+            // MurkaGram: the theme of one chat. The code below keeps only the app theme and its accent: the chat's own colors and
+            // background were lost and the app theme was applied instead
+            murkaChatThemeAfterAnimation = settings;
+            if (onDone != null) {
+                onDone.run();
+            }
+            return;
+        }
         if (transitionAnimationInProgress || startedTracking) {
             animateThemeAfterAnimation = true;
             animateSetThemeAfterAnimation = settings.theme;
@@ -3090,6 +3144,26 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             animateSetThemeAfterAnimation = null;
             animateThemeAfterAnimation = false;
         }
+        murkaCheckChatTheme();
+    }
+
+    // MurkaGram: applies the postponed theme of a chat when that chat is on top; forgets it when the chat is closed
+    private void murkaCheckChatTheme() {
+        final ThemeAnimationSettings settings = murkaChatThemeAfterAnimation;
+        if (settings == null || transitionAnimationInProgress || startedTracking) {
+            return;
+        }
+        for (int i = fragmentsStack.size() - 1; i >= 0; i--) {
+            if (fragmentsStack.get(i).getResourceProvider() != settings.resourcesProvider) {
+                continue;
+            }
+            if (i == fragmentsStack.size() - 1) {
+                murkaChatThemeAfterAnimation = null;
+                animateThemedValues(settings, null);
+            }
+            return;
+        }
+        murkaChatThemeAfterAnimation = null;
     }
 
     private void onOpenAnimationEnd() {

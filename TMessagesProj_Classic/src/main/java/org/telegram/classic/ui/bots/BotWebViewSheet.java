@@ -902,7 +902,7 @@ public class BotWebViewSheet extends Dialog implements NotificationCenter.Notifi
         fullscreenButtons = new BotFullscreenButtons(getContext());
         fullscreenButtons.setAlpha(0f);
         fullscreenButtons.setVisibility(View.GONE);
-        if (!MessagesController.getInstance(currentAccount).disableBotFullscreenBlur) {
+        if (!MessagesController.getInstance(currentAccount).config.disableBotFullscreenBlur.get()) {
             fullscreenButtons.setParentRenderNode(swipeContainer.getRenderNode());
         }
         windowView.addView(fullscreenButtons, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
@@ -1109,6 +1109,7 @@ public class BotWebViewSheet extends Dialog implements NotificationCenter.Notifi
         } else {
             params.flags &=~ WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
         }
+        AndroidUtilities.murkaKeepMaxRefreshRate(params); // MurkaGram: this window asks for the top refresh rate itself
         window.setAttributes(params);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

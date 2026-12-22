@@ -378,6 +378,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         @Override
         public void showAsDropDown(View anchor, int xoff, int yoff) {
             super.showAsDropDown(anchor, xoff, yoff);
+            AndroidUtilities.murkaKeepMaxRefreshRate(this); // MurkaGram: this window asks for the top refresh rate itself
             registerListener(anchor);
         }
 
@@ -390,6 +391,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         @Override
         public void showAtLocation(View parent, int gravity, int x, int y) {
             super.showAtLocation(parent, gravity, x, y);
+            AndroidUtilities.murkaKeepMaxRefreshRate(this); // MurkaGram: this window asks for the top refresh rate itself
             unregisterListener();
         }
 
@@ -6020,6 +6022,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                 if (Build.VERSION.SDK_INT >= 28) {
                     params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                 }
+                AndroidUtilities.murkaKeepMaxRefreshRate(params); // MurkaGram: this window asks for the top refresh rate itself
                 window.setAttributes(params);
             }
 

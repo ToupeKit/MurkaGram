@@ -198,7 +198,7 @@ public class WearAuthSheet {
     }
 
     public static void show() {
-        Context context = LaunchActivity.instance;
+        Context context = org.telegram.messenger.UiEdition.activity();
         if (context == null) context = ApplicationLoader.applicationContext;
         if (context == null) return;
 
@@ -346,7 +346,7 @@ public class WearAuthSheet {
     public static void showEmojis(final int account, List<String> emojis) {
         if (emojis == null || emojis.isEmpty()) return;
 
-        Context context = LaunchActivity.instance;
+        Context context = org.telegram.messenger.UiEdition.activity();
         if (context == null) context = ApplicationLoader.applicationContext;
         if (context == null) return;
 

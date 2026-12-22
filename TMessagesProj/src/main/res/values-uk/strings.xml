@@ -46,6 +46,21 @@
     <string name="MurkaFontCustom">Власний</string>
     <string name="MurkaFontError">Не вдалося завантажити файл шрифту</string>
     <string name="MurkaFontRestart">Перезапустіть застосунок, щоб застосувати шрифт.</string>
+    <string name="MurkaBoldText">Жирний текст</string>
+    <string name="MurkaBoldTextOn">Увімкнено</string>
+    <string name="MurkaBoldTextOff">Вимкнено</string>
+    <string name="MurkaBoldTextPartly">Частково</string>
+    <string name="MurkaBoldTextWhere">Де використовувати жирний</string>
+    <string name="MurkaBoldTextChatList">Імена у списках чатів і контактів</string>
+    <string name="MurkaBoldTextTitles">Заголовки екранів та ім’я у профілі</string>
+    <string name="MurkaBoldTextSenders">Імена відправників у повідомленнях</string>
+    <string name="MurkaBoldTextMessages">Жирне виділення в повідомленнях</string>
+    <string name="MurkaBoldTextButtons">Кнопки та вкладки</string>
+    <string name="MurkaBoldTextHeaders">Заголовки розділів</string>
+    <string name="MurkaBoldTextOther">Усе інше</string>
+    <string name="MurkaBoldTextEnableAll">Увімкнути всюди</string>
+    <string name="MurkaBoldTextDisableAll">Вимкнути всюди</string>
+    <string name="MurkaBoldTextInfo">У вимкнених місцях використовується звичайне накреслення вибраного шрифту. Якщо десь залишився старий вигляд, перезапустіть застосунок.</string>
     <string name="MurkaRestart">Перезапустити</string>
     <string name="MurkaMD3Design">MD3 дизайн</string>
     <string name="MurkaMD3Restart">Перезапустіть застосунок, щоб застосувати MD3 дизайн.</string>
@@ -59,6 +74,7 @@
     <string name="MurkaMD3Switches">Перемикачі в стилі MD3</string>
     <!-- MurkaGram: dual UI -->
     <string name="MurkaUiEdition">Інтерфейс</string>
+    <string name="MurkaAiRewriteFailed">Не вдалося переписати повідомлення. Його не надіслано.</string>
     <string name="MurkaUiEditionRestart">Перезапустіть застосунок, щоб змінити інтерфейс.</string>
     <string name="MurkaFabShapeCircle">Кругла кнопка</string>
     <string name="MurkaFabShapeSquare">Квадратна кнопка</string>
@@ -121,12 +137,15 @@
     <string name="MurkaUnlimitedPins">Необмежене закріплення чатів</string>
     <string name="MurkaUnlimitedPinsInfo">Понад ліміт Telegram чати закріплюються лише на цьому пристрої.</string>
     <string name="MurkaDrawerStatus">Емодзі-статус</string>
+    <string name="MurkaDrawerNews">Новини</string>
+    <string name="MurkaSpeechSettings">Розпізнавання мовлення</string>
+    <string name="MurkaSpeechSettingsInfo">Диктування, субтитри та голосові повідомлення</string>
     <string name="MurkaDialogsMenuSettings">Меню «⋮» у списку чатів</string>
     <string name="MurkaDialogsMenuTitle">Меню «⋮»</string>
     <string name="MurkaDialogsMenuNight">Денний / нічний режим</string>
     <string name="MurkaDialogsMenuBots">Гаманець і боти</string>
     <string name="MurkaDialogsMenuInfo">Вимкніть непотрібні пункти меню «⋮» у верхній частині списку чатів. Щоб змінити порядок, затисніть пункт і перетягніть його.</string>
-    <string name="MurkaIntroSubtitle">fork Telegram</string>
+    <string name="MurkaIntroSubtitle">Fork Telegram</string>
     <string name="MurkaIntroTitle">MurkaGram</string>
     <string name="MurkaCustomIcon">Своя іконка</string>
     <string name="MurkaCustomIconInfo">Android не дозволяє застосункам змінювати іконку в меню на довільне зображення, тому на робочому столі буде створено ярлик MurkaGram з вашим зображенням.</string>
@@ -173,7 +192,7 @@
     <string name="MurkaDesignPackMyDesign">Мій дизайн</string>
     <string name="MurkaDesignPackVerified">Перевірений пакет MurkaGram</string>
     <string name="MurkaEditionInfo">Редакція інтерфейсу: %1$s. Під час застосування ця збірка MurkaGram буде встановлена поверх поточної.</string>
-    <string name="MurkaInterfaceModernName">MurkaGram 13.2.2 (актуальний)</string>
+    <string name="MurkaInterfaceModernName">MurkaGram 13.4.6 (актуальний)</string>
     <string name="MurkaInterfaceClassicName">MurkaGram 12.2.10</string>
     <string name="MurkaInterfaceCurrent">Поточний</string>
     <string name="MurkaInterfaceNext">Вибрано після перезапуску</string>
@@ -461,4 +480,13 @@
     <string name="RemindDayAt">\'Нагадати\' d MMM\',\' HH:mm</string>
     <string name="RemindDayYearAt">\'Нагадати\' d MMM yyyy\',\' HH:mm</string>
     <string name="AppIconMurkaGramFlat">MurkaGram без градієнта</string>
+    <!-- MurkaGram: dual UI, strings of the classic interface removed in 13.4.6 -->
+    <string name="BlurInChat">Розмиття в чаті</string>
+    <string name="PostSuggestionsOfferSubtitleTON">Укажіть, скільки TON Ви готові заплатити за публікацію цього повідомлення.</string>
+    <string name="PostSuggestionsOfferTitlePriceTON">Ціна в TON</string>
+    <string name="TopUpViaFragment">Поповнити через Fragment</string>
+    <string name="TopUpViaFragmentInfo">Ви можете поповнити баланс TON через Fragment.</string>
+    <string name="TonTopUp">Поповнити</string>
+    <string name="FragmentAddFunds">Ви можете поповнити баланс через сторонню платформу Fragment.</string>
+    <string name="AttachArticle">Стаття</string>
 </resources>

@@ -76,7 +76,7 @@ import org.telegram.classic.ui.Components.CombinedDrawable;
 import org.telegram.ui.Components.ForegroundColorSpanThemable;
 import org.telegram.classic.ui.Components.InviteMembersBottomSheet;
 import org.telegram.classic.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.classic.ui.Components.RecyclerListView;
 
 import java.io.File;

@@ -128,7 +128,7 @@ public class ProfileActionsView extends View {
         this.targetHeight = (int) (targetHeight - ypadding - top);
 
         textPaint.setTextSize(dpf2(11));
-        textPaint.setTypeface(AndroidUtilities.bold());
+        textPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
         textPaint.setColor(Color.WHITE);
         setBackgroundColor(0);
     }
@@ -357,7 +357,7 @@ public class ProfileActionsView extends View {
 
         action.text.setMaxWidth(action.rect.width() - dp(2));
         action.textScale = action.text.getLineCount() >= 3 ? 0.75f : action.text.getLineCount() >= 2 ? 0.85f : 1.0f;
-        final float drawableTop = Math.max(0, (targetHeight - action.text.getHeight() * action.textScale) / 3f);
+        final float drawableTop = Math.max(0, (targetHeight - action.text.getHeight() * action.textScale) / 3f + dpf2(1.33f)); // MurkaGram: 13.4.6
 
         action.drawable.setBounds(
             (int) (cx - drawableR),
@@ -381,7 +381,7 @@ public class ProfileActionsView extends View {
 
         updateBounds(action);
 
-        final float textY = action.drawable.getBounds().bottom + action.drawable.getBounds().top - action.text.getHeight() * action.textScale / 2.0f - dp(2);
+        final float textY = action.drawable.getBounds().bottom + action.drawable.getBounds().top - action.text.getHeight() * action.textScale / 2.0f - dp(4.66f); // MurkaGram: 13.4.6
 
         canvas.save();
         canvas.scale(action.textScale, action.textScale, cx, textY + action.text.getHeight() * action.textScale / 2.0f);
@@ -973,7 +973,7 @@ public class ProfileActionsView extends View {
         private float textScale = 1.0f;
 
         public void setText(CharSequence cs) {
-            this.text = new Text(cs, 11, AndroidUtilities.bold())
+            this.text = new Text(cs, 11, AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS))
                 .multiline(3)
                 .align(Layout.Alignment.ALIGN_CENTER);
         }

@@ -81,7 +81,9 @@ public final class BulletinFactory {
     public static BulletinFactory global() {
         BaseFragment baseFragment = LaunchActivity.getSafeLastFragment();
         if (baseFragment == null) {
-            return BulletinFactory.of(Bulletin.BulletinWindow.make(ApplicationLoader.applicationContext), null);
+            // MurkaGram: a dialog on the application context has no window token and crashes, take the active edition's activity
+            final android.app.Activity activity = org.telegram.messenger.UiEdition.activity();
+            return BulletinFactory.of(Bulletin.BulletinWindow.make(activity != null ? activity : ApplicationLoader.applicationContext), null);
         }
         if (baseFragment.visibleDialog instanceof BottomSheet) {
             return BulletinFactory.of(((BottomSheet) baseFragment.visibleDialog).container, baseFragment.getResourceProvider());

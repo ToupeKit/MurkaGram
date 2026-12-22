@@ -114,7 +114,7 @@ import org.telegram.classic.ui.Components.ChoosingStickerStatusDrawable;
 import org.telegram.classic.ui.Components.CombinedDrawable;
 import org.telegram.classic.ui.Components.FragmentContextViewWavesDrawable;
 import org.telegram.classic.ui.Components.LinkPath;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.classic.ui.Components.MsgClockDrawable;
 import org.telegram.classic.ui.Components.PathAnimator;
 import org.telegram.classic.ui.Components.PlayingGameDrawable;
@@ -2891,7 +2891,7 @@ public class Theme {
                     Canvas canvas = new Canvas(finalBitmap);
                     int patternColor;
                     if (patternBgGradientColor2 != 0) {
-                        patternColor = MotionBackgroundDrawable.getPatternColor(patternBgColor, patternBgGradientColor1, patternBgGradientColor2, patternBgGradientColor3);
+                        patternColor = MotionBackgroundDrawable.getPreviewPatternColor(patternBgColor, patternBgGradientColor1, patternBgGradientColor2, patternBgGradientColor3);
                     } else if (patternBgGradientColor1 != 0) {
                         patternColor = AndroidUtilities.getAverageColor(patternBgColor, patternBgGradientColor1);
                         GradientDrawable gradientDrawable = new GradientDrawable(BackgroundGradientDrawable.getGradientOrientation(patternBgGradientRotation), new int[]{patternBgColor, patternBgGradientColor1});
@@ -3946,8 +3946,8 @@ public class Theme {
     public static final int key_chat_inTextSelectionHighlight = org.telegram.ui.ActionBar.Theme.key_chat_inTextSelectionHighlight;
     public static final int key_chat_TextSelectionCursor = org.telegram.ui.ActionBar.Theme.key_chat_TextSelectionCursor;
     public static final int key_chat_inBubbleLocationPlaceholder = org.telegram.ui.ActionBar.Theme.key_chat_inBubbleLocationPlaceholder;
-    public static final int key_chat_BlurAlpha = org.telegram.ui.ActionBar.Theme.key_chat_BlurAlpha;
-    public static final int key_chat_BlurAlphaSlow = org.telegram.ui.ActionBar.Theme.key_chat_BlurAlphaSlow;
+    public static final int key_chat_BlurAlpha = colorsCount++; // MurkaGram: 13.4.6, gone from the modern Theme
+    public static final int key_chat_BlurAlphaSlow = colorsCount++; // MurkaGram: 13.4.6, gone from the modern Theme
     public static final int key_chat_editMediaButton = org.telegram.ui.ActionBar.Theme.key_chat_editMediaButton;
 
     public static final int key_voipgroup_listSelector = org.telegram.ui.ActionBar.Theme.key_voipgroup_listSelector;
@@ -6612,6 +6612,14 @@ public class Theme {
         refreshThemeColors(false, false);
     }
 
+    // MurkaGram: dual UI, the same colors for the modern Theme: shared classes and MurkaHostActivity draw with it
+    public static void murkaSyncModernTheme() {
+        if (currentTheme == null) {
+            return;
+        }
+        org.telegram.ui.ActionBar.Theme.murkaSyncColors(currentTheme.getKey(), currentTheme.currentAccentId, currentTheme.isDark(), currentColors);
+    }
+
     public static void refreshThemeColors(boolean bg, boolean messages) {
         currentColors = currentColorsNoAccent.clone();
         shouldDrawGradientIcons = true;
@@ -6627,6 +6635,7 @@ public class Theme {
         applyDialogsTheme();
         applyProfileTheme();
         applyChatTheme(false, bg);
+        murkaSyncModernTheme(); // MurkaGram: dual UI
         boolean checkNavigationBarColor = !hasPreviousTheme;
         AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, checkNavigationBarColor));
     }
@@ -8183,6 +8192,7 @@ public class Theme {
                 }
             }
             stringMap.put(key_wallpaperFileOffset, wallpaperFileOffset);
+            putAssetBlurAlpha(assetName, stringMap); // MurkaGram: dual UI
         } catch (Throwable e) {
             FileLog.e("MurkaTheme: classic theme file " + (assetName != null ? assetName : file) + " not read", e); // MurkaGram: dual UI, debug
         } finally {
@@ -8195,6 +8205,20 @@ public class Theme {
             }
         }
         return stringMap;
+    }
+
+    // MurkaGram: dual UI, 13.4.6 dropped chat_BlurAlpha and chat_BlurAlphaSlow from the bundled themes; without them the chat blur is off
+    private static void putAssetBlurAlpha(String assetName, SparseIntArray colors) {
+        if ("arctic.attheme".equals(assetName)) {
+            colors.put(key_chat_BlurAlpha, 0xCC000000);
+            colors.put(key_chat_BlurAlphaSlow, 0xC1000000);
+        } else if ("darkblue.attheme".equals(assetName)) {
+            colors.put(key_chat_BlurAlpha, 0xB2000000);
+            colors.put(key_chat_BlurAlphaSlow, 0xCC000000);
+        } else if ("night.attheme".equals(assetName)) {
+            colors.put(key_chat_BlurAlpha, 0xB2000000);
+            colors.put(key_chat_BlurAlphaSlow, 0xC1000000);
+        }
     }
 
     public static void createCommonResources(Context context) {
@@ -8358,6 +8382,27 @@ public class Theme {
         dialogs_countTextPaint.setTextSize(dp(13));
     }
 
+    // MurkaGram: «Жирный текст» — обновить шрифт уже созданных кистей (без пересоздания ресурсов)
+    public static void murkaUpdateBoldPaints() {
+        murkaSetBold(AndroidUtilities.BOLD_CHAT_LIST, dialogs_namePaint);
+        murkaSetBold(AndroidUtilities.BOLD_CHAT_LIST, dialogs_nameEncryptedPaint);
+        murkaSetBold(AndroidUtilities.BOLD_CHAT_LIST, dialogs_searchNamePaint, dialogs_searchNameEncryptedPaint, dialogs_messageNamePaint);
+        murkaSetBold(AndroidUtilities.BOLD_SENDERS, chat_namePaint, chat_replyNamePaint, chat_topicTextPaint);
+        murkaSetBold(AndroidUtilities.BOLD_BUTTONS, chat_msgBotButtonPaint, chat_botButtonPaint, chat_instantViewPaint);
+        murkaSetBold(AndroidUtilities.BOLD_OTHER, dialogs_countTextPaint, dialogs_archiveTextPaint, dialogs_archiveTextPaintSmall, dialogs_tagTextPaint, chat_infoBoldPaint, chat_stickerCommentCountPaint, chat_docNamePaint, chat_locationTitlePaint, chat_audioTitlePaint, chat_contactNamePaint, chat_gamePaint, chat_actionTextPaint, chat_unlockExtendedMediaTextPaint, chat_contextResult_titleTextPaint, chat_commentTextPaint);
+    }
+
+    private static void murkaSetBold(int category, Paint... paints) {
+        if (paints == null) {
+            return;
+        }
+        for (Paint paint : paints) {
+            if (paint != null) {
+                paint.setTypeface(AndroidUtilities.bold(category));
+            }
+        }
+    }
+
     public static void createDialogsResources(Context context) {
         createCommonResources(context);
         createCommonDialogResources(context);
@@ -8370,18 +8415,18 @@ public class Theme {
             dialogs_messagePrintingPaint = new TextPaint[2];
             for (int a = 0; a < 2; a++) {
                 dialogs_namePaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-                dialogs_namePaint[a].setTypeface(AndroidUtilities.bold());
+                dialogs_namePaint[a].setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_CHAT_LIST)); // MurkaGram
                 dialogs_nameEncryptedPaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-                dialogs_nameEncryptedPaint[a].setTypeface(AndroidUtilities.bold());
+                dialogs_nameEncryptedPaint[a].setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_CHAT_LIST)); // MurkaGram
                 dialogs_messagePaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 dialogs_messagePrintingPaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             }
             dialogs_searchNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            dialogs_searchNamePaint.setTypeface(AndroidUtilities.bold());
+            dialogs_searchNamePaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_CHAT_LIST)); // MurkaGram
             dialogs_searchNameEncryptedPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            dialogs_searchNameEncryptedPaint.setTypeface(AndroidUtilities.bold());
+            dialogs_searchNameEncryptedPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_CHAT_LIST)); // MurkaGram
             dialogs_messageNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            dialogs_messageNamePaint.setTypeface(AndroidUtilities.bold());
+            dialogs_messageNamePaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_CHAT_LIST)); // MurkaGram
             dialogs_timePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_archiveTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_archiveTextPaint.setTypeface(AndroidUtilities.bold());
@@ -8543,17 +8588,17 @@ public class Theme {
                 chat_msgTextPaintTwoEmoji = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                 chat_msgTextPaintThreeEmoji = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                 chat_msgBotButtonPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                chat_msgBotButtonPaint.setTypeface(AndroidUtilities.bold());
+                chat_msgBotButtonPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
                 chat_namePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-                chat_namePaint.setTypeface(AndroidUtilities.bold());
+                chat_namePaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_SENDERS)); // MurkaGram
                 chat_replyNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-                chat_replyNamePaint.setTypeface(AndroidUtilities.bold());
+                chat_replyNamePaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_SENDERS)); // MurkaGram
                 chat_replyTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_quoteTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_explanationTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG); // MurkaGram (core-13)
                 chat_titleLabelTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_topicTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-                chat_topicTextPaint.setTypeface(AndroidUtilities.bold());
+                chat_topicTextPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_SENDERS)); // MurkaGram
                 chat_forwardNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_adminPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_timePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
@@ -8644,7 +8689,7 @@ public class Theme {
             chat_audioTitlePaint.setTypeface(AndroidUtilities.bold());
             chat_audioPerformerPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_botButtonPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            chat_botButtonPaint.setTypeface(AndroidUtilities.bold());
+            chat_botButtonPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
             chat_contactNamePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             chat_contactNamePaint.setTypeface(AndroidUtilities.bold());
             chat_contactPhonePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -8655,13 +8700,13 @@ public class Theme {
             chat_timePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_adminPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_namePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            chat_namePaint.setTypeface(AndroidUtilities.bold());
+            chat_namePaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_SENDERS)); // MurkaGram
             chat_forwardNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_replyNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            chat_replyNamePaint.setTypeface(AndroidUtilities.bold());
+            chat_replyNamePaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_SENDERS)); // MurkaGram
             chat_replyTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_topicTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            chat_topicTextPaint.setTypeface(AndroidUtilities.bold());
+            chat_topicTextPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_SENDERS)); // MurkaGram
             chat_titleLabelTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_commentTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             // MurkaGram: свой шрифт (раздел «Дизайн») — пейнты выше пересоздаются здесь, применяем повторно
@@ -8674,7 +8719,7 @@ public class Theme {
                 chat_titleLabelTextPaint.setTypeface(murkaRegularCommon);
             }
             chat_instantViewPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            chat_instantViewPaint.setTypeface(AndroidUtilities.bold());
+            chat_instantViewPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
             chat_instantViewRectPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             chat_instantViewRectPaint.setStyle(Paint.Style.STROKE);
             chat_instantViewRectPaint.setStrokeCap(Paint.Cap.ROUND);

@@ -139,9 +139,9 @@ import org.telegram.classic.ui.Components.voip.VoIpSnowView;
 import org.telegram.classic.ui.Components.voip.VoIpSwitchLayout;
 import org.telegram.classic.ui.Stories.recorder.HintView2;
 import org.webrtc.EglBase;
-import org.webrtc.GlRectDrawer;
+import org.telegram.messenger.voip.render.VoIPGlRectDrawer; // MurkaGram: 13.4.6
 import org.webrtc.RendererCommon;
-import org.webrtc.TextureViewRenderer;
+import org.telegram.messenger.voip.render.TextureViewRenderer; // MurkaGram: 13.4.6
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
@@ -1476,7 +1476,7 @@ public class VoIPFragment implements
 
             }
 
-        }, EglBase.CONFIG_PLAIN, new GlRectDrawer());
+        }, EglBase.CONFIG_PLAIN, new VoIPGlRectDrawer());
 
         callingUserMiniTextureRenderer.init(VideoCapturerDevice.getEglBase().getEglBaseContext(), null);
     }

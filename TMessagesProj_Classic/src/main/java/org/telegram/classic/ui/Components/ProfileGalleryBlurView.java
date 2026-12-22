@@ -111,7 +111,6 @@ public class ProfileGalleryBlurView extends View {
         super(context);
         alpha.set(1f, true);
 
-        usingRenderNode &= SharedConfig.useNewBlur;
         if (usingRenderNode) {
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
             return;

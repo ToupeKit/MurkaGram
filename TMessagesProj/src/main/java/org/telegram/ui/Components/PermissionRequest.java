@@ -36,7 +36,7 @@ public class PermissionRequest {
     }
 
     public static void ensureEitherPermission(int iconResId, int stringResId, String[] checkPermissions, String[] requestPermissions, Utilities.Callback<Boolean> whenDone) {
-        Activity _activity = LaunchActivity.instance;
+        Activity _activity = org.telegram.messenger.UiEdition.activity();
         if (_activity == null) _activity = AndroidUtilities.findActivity(ApplicationLoader.applicationContext);
         if (_activity == null) return;
         final Activity activity = _activity;
@@ -99,7 +99,7 @@ public class PermissionRequest {
     }
 
     public static void ensureAllPermissions(int iconResId, int stringResId, String[] checkPermissions, String[] requestPermissions, Utilities.Callback<Boolean> whenDone) {
-        Activity _activity = LaunchActivity.instance;
+        Activity _activity = org.telegram.messenger.UiEdition.activity();
         if (_activity == null) _activity = AndroidUtilities.findActivity(ApplicationLoader.applicationContext);
         if (_activity == null) return;
         final Activity activity = _activity;
@@ -164,7 +164,7 @@ public class PermissionRequest {
     }
 
     public static void requestPermissions(String[] permissions, Utilities.Callback<int[]> whenDone) {
-        Activity _activity = LaunchActivity.instance;
+        Activity _activity = org.telegram.messenger.UiEdition.activity();
         if (_activity == null) _activity = AndroidUtilities.findActivity(ApplicationLoader.applicationContext);
         if (_activity == null) return;
         final Activity activity = _activity;
@@ -200,7 +200,7 @@ public class PermissionRequest {
     }
 
     public static boolean hasPermission(String permission) {
-        Activity _activity = LaunchActivity.instance;
+        Activity _activity = org.telegram.messenger.UiEdition.activity();
         if (_activity == null) _activity = AndroidUtilities.findActivity(ApplicationLoader.applicationContext);
         if (_activity == null) return false;
         final Activity activity = _activity;
@@ -213,7 +213,7 @@ public class PermissionRequest {
     }
 
     public static boolean canAskPermission(String permission) {
-        Activity _activity = LaunchActivity.instance;
+        Activity _activity = org.telegram.messenger.UiEdition.activity();
         if (_activity == null) _activity = AndroidUtilities.findActivity(ApplicationLoader.applicationContext);
         if (_activity == null) return false;
         final Activity activity = _activity;
@@ -226,7 +226,7 @@ public class PermissionRequest {
     }
 
     public static void showPermissionSettings(String permission) {
-        Activity _activity = LaunchActivity.instance;
+        Activity _activity = org.telegram.messenger.UiEdition.activity();
         if (_activity == null) _activity = AndroidUtilities.findActivity(ApplicationLoader.applicationContext);
         if (_activity == null) return;
         final Activity activity = _activity;

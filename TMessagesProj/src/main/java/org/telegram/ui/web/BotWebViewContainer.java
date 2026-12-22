@@ -453,7 +453,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
         } else {
             webView.setBackgroundColor(getColor(Theme.key_windowBackgroundWhite));
         }
-        if (!MessagesController.getInstance(currentAccount).disableBotFullscreenBlur) {
+        if (!MessagesController.getInstance(currentAccount).config.disableBotFullscreenBlur.get()) {
             webView.setLayerType(LAYER_TYPE_HARDWARE, null);
         }
         webView.setContainers(this, webViewScrollListener);
@@ -1600,7 +1600,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
                 if (return_back) {
                     if (wasOpenedByLinkIntent && LaunchActivity.instance != null) {
                         Activity activity = AndroidUtilities.findActivity(getContext());
-                        if (activity == null) activity = LaunchActivity.instance;
+                        if (activity == null) activity = org.telegram.messenger.UiEdition.activity();
                         if (activity != null && !activity.isFinishing()) {
                             activity.moveTaskToBack(true);
                         }
@@ -2984,7 +2984,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
             }
             case "web_app_hide_keyboard": {
                 Activity activity = AndroidUtilities.findActivity(getContext());
-                if (activity == null) activity = LaunchActivity.instance;
+                if (activity == null) activity = org.telegram.messenger.UiEdition.activity();
                 if (activity != null) {
                     AndroidUtilities.hideKeyboard(activity.getCurrentFocus());
                 }
@@ -3620,7 +3620,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
                 final Context context = webView.getContext();
                 Activity activity = AndroidUtilities.findActivity(context);
                 if (activity == null && LaunchActivity.instance != null) {
-                    activity = LaunchActivity.instance;
+                    activity = org.telegram.messenger.UiEdition.activity();
                 }
                 if (context == null || activity == null || !(activity instanceof LaunchActivity) || activity.isFinishing() || !webView.isAttachedToWindow()) {
                     webView.evaluateJS("window.navigator.__share__receive(\"security\")");
@@ -3905,7 +3905,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
             }
             sb.append(parts[i].replaceAll("\\-", "-h"));
         }
-        sb.append(".").append(MessagesController.getInstance(UserConfig.selectedAccount).tonProxyAddress);
+        sb.append(".").append(MessagesController.getInstance(UserConfig.selectedAccount).config.tonProxyAddress.get());
         return sb.toString();
     }
 
@@ -5511,7 +5511,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
         if (rotatedTONHosts == null) return url;
         if (url == null) return url;
         String host = AndroidUtilities.getHostAuthority(url);
-        if (host == null || !host.endsWith("." + MessagesController.getInstance(UserConfig.selectedAccount).tonProxyAddress)) {
+        if (host == null || !host.endsWith("." + MessagesController.getInstance(UserConfig.selectedAccount).config.tonProxyAddress.get())) {
             return url;
         }
         String tonsite_host = rotatedTONHosts.get(host);

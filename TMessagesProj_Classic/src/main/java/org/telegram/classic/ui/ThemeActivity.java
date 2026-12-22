@@ -62,6 +62,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageLoader;
+import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessagesController;
@@ -224,6 +225,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     private int stickersSectionRow, mediaSoundSectionRow, otherSectionRow;
     private int mediaSoundHeaderRow, otherHeaderRow;
     private int liteModeRow;
+    private int murkaSpeechRow; // MurkaGram: dual UI, «Распознавание речи» (13.4)
     private int liteModeInfoRow;
 
     private int appIconHeaderRow;
@@ -573,6 +575,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         mediaSoundSectionRow = -1;
         otherSectionRow = -1;
         liteModeRow = -1;
+        murkaSpeechRow = -1; // MurkaGram: dual UI
         liteModeInfoRow = -1;
 
         textSizeRow = -1;
@@ -680,6 +683,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             browserRow = rowCount++;
             liteModeRow = rowCount++;
             stickersRow = rowCount++;
+            if (org.telegram.ui.Dictation.DictationAsr.isSupported()) { // MurkaGram: dual UI, as in the 13.4 screen
+                murkaSpeechRow = rowCount++;
+            }
             stickersSectionRow = rowCount++;
 
             mediaSoundHeaderRow = rowCount++;
@@ -1361,7 +1367,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);
                 showDialog(builder.create());
             } else if (position == chatBlurRow) {
-                SharedConfig.toggleChatBlur();
+                LiteMode.toggleFlag(LiteMode.FLAG_CHAT_BLUR); // MurkaGram: 13.4.6, SharedConfig.toggleChatBlur is gone
                 if (view instanceof TextCheckCell) {
                     ((TextCheckCell) view).setChecked(SharedConfig.chatBlurEnabled());
                 }
@@ -1475,6 +1481,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 editTheme();
             } else if (position == stickersRow) {
                 presentFragment(new StickersActivity(MediaDataController.TYPE_IMAGE, null));
+            } else if (position == murkaSpeechRow) { // MurkaGram: dual UI
+                org.telegram.ui.MurkaHostActivity.open(getParentActivity(), new org.telegram.ui.Dictation.SpeechSettingsActivity());
             } else if (position == liteModeRow) {
                 presentFragment(new LiteModeSettingsActivity());
             }
@@ -1672,9 +1680,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     public static void verifyAge(Context context, int currentAccount, Utilities.Callback<Boolean> done, Theme.ResourcesProvider resourcesProvider) {
         final MessagesController messagesController = MessagesController.getInstance(currentAccount);
-        final String username = messagesController.verifyAgeBotUsername;
-        final String country = messagesController.verifyAgeCountry;
-        final int minAge = messagesController.verifyAgeMin;
+        final String username = messagesController.config.verifyAgeBotUsername.get();
+        final String country = messagesController.config.verifyAgeCountry.get();
+        final int minAge = messagesController.config.verifyAgeMin.get();
         if (TextUtils.isEmpty(username) || !messagesController.config.needAgeVideoVerification.get()) {
             done.run(true);
             return;
@@ -2823,8 +2831,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         cell.imageLeft = 20;
                     } else if (position == stickersRow) {
                         cell.setColors(Theme.key_dialogIcon, Theme.key_windowBackgroundWhiteBlackText);
-                        cell.setTextAndIcon(getString(R.string.StickersName), R.drawable.classic_msg2_sticker, false);
+                        cell.setTextAndIcon(getString(R.string.StickersName), R.drawable.classic_msg2_sticker, murkaSpeechRow >= 0); // MurkaGram: + murkaSpeechRow
                         cell.setSubtitle(getString(R.string.StickersNameInfo2));
+                        cell.offsetFromImage = 64;
+                        cell.heightDp = 60;
+                        cell.imageLeft = 20;
+                    } else if (position == murkaSpeechRow) { // MurkaGram: dual UI
+                        cell.setColors(Theme.key_dialogIcon, Theme.key_windowBackgroundWhiteBlackText);
+                        cell.setTextAndIcon(getString(R.string.MurkaSpeechSettings), R.drawable.msg2_speech, false);
+                        cell.setSubtitle(getString(R.string.MurkaSpeechSettingsInfo));
                         cell.offsetFromImage = 64;
                         cell.heightDp = 60;
                         cell.imageLeft = 20;
@@ -2905,7 +2920,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == bubbleRadiusRow) {
                 return TYPE_BUBBLE_RADIUS;
             } else if (position == backgroundRow || position == editThemeRow || position == createNewThemeRow ||
-                        position == liteModeRow || position == stickersRow) {
+                        position == liteModeRow || position == stickersRow || position == murkaSpeechRow) {
                 return TYPE_TEXT_PREFERENCE;
             } else if (position == swipeGestureRow) {
                 return TYPE_SWIPE_GESTURE;

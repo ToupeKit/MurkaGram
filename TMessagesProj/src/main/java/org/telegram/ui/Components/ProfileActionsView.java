@@ -986,7 +986,7 @@ public class ProfileActionsView extends View {
         }
 
         public void setText(CharSequence cs) {
-            this.text = new Text(cs, 11, AndroidUtilities.bold())
+            this.text = new Text(cs, 11, AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS))
                 .multiline(3)
                 .align(Layout.Alignment.ALIGN_CENTER);
         }

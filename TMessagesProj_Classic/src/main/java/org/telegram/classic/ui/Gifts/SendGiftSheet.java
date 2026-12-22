@@ -72,7 +72,7 @@ import org.telegram.classic.ui.Components.EditTextEmoji;
 import org.telegram.classic.ui.Components.EditTextSuggestionsFix;
 import org.telegram.classic.ui.Components.LayoutHelper;
 import org.telegram.classic.ui.Components.LinkSpanDrawable;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.classic.ui.Components.Premium.GiftPremiumBottomSheet;
 import org.telegram.classic.ui.Components.Premium.boosts.BoostDialogs;
 import org.telegram.ui.Components.Premium.boosts.BoostRepository;
@@ -322,7 +322,7 @@ public class SendGiftSheet extends BottomSheetWithRecyclerListView implements No
 
         chatView.addView(chatLinearLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
-        messageEdit = new EditEmojiTextCell(context, (SizeNotifierFrameLayout) containerView, getString(starGift != null ? R.string.Gift2Message : R.string.Gift2MessageOptional), true, MessagesController.getInstance(currentAccount).stargiftsMessageLengthMax, EditTextEmoji.STYLE_GIFT, resourcesProvider) {
+        messageEdit = new EditEmojiTextCell(context, (SizeNotifierFrameLayout) containerView, getString(starGift != null ? R.string.Gift2Message : R.string.Gift2MessageOptional), true, MessagesController.getInstance(currentAccount).config.stargiftsMessageLengthMax.get(), EditTextEmoji.STYLE_GIFT, resourcesProvider) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 setPadding(dp(16), 0, dp(12), 0);

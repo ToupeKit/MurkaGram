@@ -110,7 +110,6 @@ public class ProfileMetaballView extends View {
         );
         gradientPaint.setShader(gradientShader);
 
-        usingRenderNode &= SharedConfig.useNewBlur;
         if (usingRenderNode) {
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
         }

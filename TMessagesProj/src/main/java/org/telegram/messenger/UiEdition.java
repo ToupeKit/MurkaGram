@@ -21,6 +21,8 @@ public final class UiEdition {
     private static final String KEY_UNLOCKED = "classic_unlocked";
 
     private static volatile UiBridge classicBridge;
+    // MurkaGram: dual UI, set while org.telegram.ui.MurkaHostActivity (a modern screen over the classic edition) is on top
+    private static volatile UiBridge hostBridge;
     private static volatile String current;
 
     private UiEdition() {
@@ -92,7 +94,32 @@ public final class UiEdition {
 
     public static UiBridge bridge() {
         final UiBridge classic = classicBridge;
-        return classic != null && CLASSIC.equals(current()) ? classic : ModernUiBridge.getInstance();
+        if (classic != null && CLASSIC.equals(current())) {
+            final UiBridge host = hostBridge;
+            return host != null ? host : classic;
+        }
+        return ModernUiBridge.getInstance();
+    }
+
+    // MurkaGram: dual UI, the bridge of the classic edition itself, even while the host is on top (null: no classic code)
+    public static UiBridge classicBridge() {
+        return classicBridge;
+    }
+
+    public static void setHostBridge(UiBridge bridge) {
+        hostBridge = bridge;
+    }
+
+    // drops the bridge of a closing host, unless a newer host has already set its own
+    public static void clearHostBridge(UiBridge bridge) {
+        if (hostBridge == bridge) {
+            hostBridge = null;
+        }
+    }
+
+    // a modern screen is shown over the classic edition: it answers app-wide alerts and bulletins instead of the classic activity
+    public static boolean isHostActive() {
+        return hostBridge != null && isClassic();
     }
 
     // trampoline: `from` (an activity of the other edition, already past super.onCreate) passes its intent to `to` and finishes

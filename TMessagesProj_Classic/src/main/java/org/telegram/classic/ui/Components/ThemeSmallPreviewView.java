@@ -4,7 +4,7 @@ package org.telegram.classic.ui.Components;
 
 import org.telegram.ui.ActionBar.ClassicEmojiThemes;
 import org.telegram.ui.Components.AvatarDrawable;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;

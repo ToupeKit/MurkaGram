@@ -143,7 +143,7 @@ public class VoIPGroupNotification {
             }
             return;
         }
-        if (MessagesController.getInstance(account).callRequestsDisabled) return;
+        if (MessagesController.getInstance(account).config.callRequestsDisabled.get()) return;
         if (ignoreCalls != null && ignoreCalls.contains(msg_id))
             return;
 

@@ -10,7 +10,6 @@ package org.telegram.classic.ui.Components;
 
 
 
-import org.telegram.ui.Components.InstantCameraView.AudioBufferInfo;
 import org.telegram.ui.Components.PermissionRequest;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.VideoPlayer;
@@ -94,6 +93,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.camera.Camera2Session;
+import org.telegram.messenger.ClassicMessagesController;
 import org.telegram.messenger.camera.CameraController;
 import org.telegram.messenger.camera.CameraInfo;
 import org.telegram.messenger.camera.CameraSession;
@@ -185,10 +185,10 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
     private CameraGLThread cameraThread;
     private Size[] previewSize = new Size[2];
     private Size pictureSize;
-    private Size aspectRatio = SharedConfig.roundCamera16to9 ? new Size(16, 9) : new Size(4, 3);
+    private Size aspectRatio = new Size(16, 9); // MurkaGram: 13.4.6, roundCamera16to9 is always on
     private TextureView textureView;
     private BackupImageView textureOverlayView;
-    private final boolean useCamera2 = SharedConfig.isUsingCamera2(currentAccount);
+    private final boolean useCamera2 = !ClassicMessagesController.isRoundCamera2Disabled(currentAccount); // MurkaGram: 13.4.6, SharedConfig.isUsingCamera2 is gone
     private CameraSession cameraSession;
     private boolean bothCameras;
     private Camera2Session[] camera2Sessions = new Camera2Session[2];
@@ -785,7 +785,7 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
             if (bothCameras) {
                 for (int a = 0; a < 2; ++a) {
                     if (camera2Sessions[a] == null) {
-                        camera2Sessions[a] = Camera2Session.create(a == 0, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize);
+                        camera2Sessions[a] = Camera2Session.create(a == 0, ClassicMessagesController.getRoundVideoSize(UserConfig.selectedAccount), ClassicMessagesController.getRoundVideoSize(UserConfig.selectedAccount));
                         if (camera2Sessions[a] != null) {
                             camera2Sessions[a].setRecordingVideo(true);
                             previewSize[a] = new Size(camera2Sessions[a].getPreviewWidth(), camera2Sessions[a].getPreviewHeight());
@@ -799,7 +799,7 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
                 }
                 if (camera2SessionCurrent == null) return;
             } else {
-                camera2SessionCurrent = camera2Sessions[isFrontface ? 0 : 1] = Camera2Session.create(isFrontface, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize);
+                camera2SessionCurrent = camera2Sessions[isFrontface ? 0 : 1] = Camera2Session.create(isFrontface, ClassicMessagesController.getRoundVideoSize(UserConfig.selectedAccount), ClassicMessagesController.getRoundVideoSize(UserConfig.selectedAccount));
                 if (camera2SessionCurrent == null) return;
                 camera2SessionCurrent.setRecordingVideo(true);
                 previewSize[0] = new Size(camera2SessionCurrent.getPreviewWidth(), camera2SessionCurrent.getPreviewHeight());
@@ -877,10 +877,7 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
             animatorSet.removeAllListeners();
             animatorSet.cancel();
         }
-        org.telegram.ui.Components.PipRoundVideoView pipRoundVideoView = org.telegram.ui.Components.PipRoundVideoView.getInstance(); // MurkaGram: dual UI, the core shows the shared round-video PiP
-        if (pipRoundVideoView != null) {
-            pipRoundVideoView.showTemporary(!open);
-        }
+        MediaController.getInstance().setRoundPipHidden(open); // MurkaGram: 13.4.6, the core owns the round video window
         if (open && !opened) {
             cameraContainer.setTranslationX(0);
             textureOverlayView.setTranslationX(0);
@@ -1152,7 +1149,7 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
                     camera2SessionCurrent = null;
                     camera2Sessions[isFrontface ? 1 : 0] = null;
                 }
-                camera2SessionCurrent = camera2Sessions[isFrontface ? 0 : 1] = Camera2Session.create(isFrontface, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize, MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize);
+                camera2SessionCurrent = camera2Sessions[isFrontface ? 0 : 1] = Camera2Session.create(isFrontface, ClassicMessagesController.getRoundVideoSize(UserConfig.selectedAccount), ClassicMessagesController.getRoundVideoSize(UserConfig.selectedAccount));
                 if (camera2SessionCurrent == null) return;
                 camera2SessionCurrent.setRecordingVideo(true);
                 previewSize[0] = new Size(camera2SessionCurrent.getPreviewWidth(), camera2SessionCurrent.getPreviewHeight());
@@ -1289,9 +1286,6 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
 
     @Deprecated // used for old Camera1 API only
     private boolean allowBigSizeCamera() {
-        if (SharedConfig.bigCameraForRound) {
-            return true;
-        }
         if (SharedConfig.deviceIsAboveAverage()) {
             return true;
         }
@@ -2095,7 +2089,23 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
         }
     }
 
-    // MurkaGram: dual UI, AudioBufferInfo is SHARED -> org.telegram.ui.Components.InstantCameraView.AudioBufferInfo
+    // MurkaGram: dual UI, own copy again: 13.4.6 has no shared InstantCameraView.AudioBufferInfo
+    public static class AudioBufferInfo {
+        public final static int MAX_SAMPLES = 10;
+        public ByteBuffer[] buffer = new ByteBuffer[MAX_SAMPLES];
+        public long[] offset = new long[MAX_SAMPLES];
+        public int[] read = new int[MAX_SAMPLES];
+        public int results;
+        public int lastWroteBuffer;
+        public boolean last;
+
+        public AudioBufferInfo() {
+            for (int i = 0; i < MAX_SAMPLES; i++) {
+                buffer[i] = ByteBuffer.allocateDirect(2048);
+                buffer[i].order(ByteOrder.nativeOrder());
+            }
+        }
+    }
 
     private class VideoRecorder implements Runnable {
 
@@ -2305,8 +2315,8 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
             }
 
             started = true;
-            int resolution = MessagesController.getInstance(currentAccount).roundVideoSize;
-            int bitrate = MessagesController.getInstance(currentAccount).roundVideoBitrate * 1024;
+            int resolution = ClassicMessagesController.getRoundVideoSize(currentAccount);
+            int bitrate = ClassicMessagesController.getRoundVideoBitrate(currentAccount) * 1024;
             AndroidUtilities.runOnUIThread(() -> {
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.stopAllHeavyOperations, 512);
             });
@@ -3194,7 +3204,7 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
                 audioFormat.setString(MediaFormat.KEY_MIME, AUDIO_MIME_TYPE);
                 audioFormat.setInteger(MediaFormat.KEY_SAMPLE_RATE, audioSampleRate);
                 audioFormat.setInteger(MediaFormat.KEY_CHANNEL_COUNT, 1);
-                audioFormat.setInteger(MediaFormat.KEY_BIT_RATE, MessagesController.getInstance(currentAccount).roundAudioBitrate * 1024);
+                audioFormat.setInteger(MediaFormat.KEY_BIT_RATE, ClassicMessagesController.getRoundAudioBitrate(currentAccount) * 1024);
                 audioFormat.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 2048 * AudioBufferInfo.MAX_SAMPLES);
 
                 audioEncoder = MediaCodec.createEncoderByType(AUDIO_MIME_TYPE);
@@ -3582,7 +3592,7 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
     }
 
     private String createFragmentShader(Size previewSize) {
-        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < MessagesController.getInstance(currentAccount).roundVideoSize) {
+        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < ClassicMessagesController.getRoundVideoSize(currentAccount)) {
             return "#extension GL_OES_EGL_image_external : require\n" +
                     "precision highp float;\n" +
                     "varying vec2 vTextureCoord;\n" +

@@ -112,4 +112,34 @@ public interface UiBridge {
     default void themeUpdated(TLRPC.TL_theme theme, int account) {
         org.telegram.ui.ActionBar.Theme.setThemeUploadInfo(null, null, theme, account, true);
     }
+
+    // MessagesController.updateTimerProc, once a minute: scheduled night theme of the active edition
+    default void checkScheduledNightTheme() {
+        if (org.telegram.ui.ActionBar.Theme.selectedAutoNightType == org.telegram.ui.ActionBar.Theme.AUTO_NIGHT_TYPE_SCHEDULED) {
+            org.telegram.ui.ActionBar.Theme.checkAutoNightThemeConditions();
+        }
+    }
+
+    // --- MurkaGram: dual UI, modern screens over the classic edition (org.telegram.ui.MurkaHostActivity).
+    // Implemented only by the classic bridge.
+
+    int OPEN_CHAT = 0;
+    int OPEN_PROFILE = 1;
+    int OPEN_TOPICS = 2;
+
+    // the colors of the classic theme go to the modern Theme
+    default void prepareModernScreen(Context context) {
+    }
+
+    // opens a chat/profile/topics list on the classic activity; `from` is the host, it finishes itself afterwards
+    default void openScreen(Activity from, int type, int account, Bundle args, long topicId) {
+    }
+
+    default void switchAccount(Activity from, int account) {
+    }
+
+    // runs the action on the classic activity: now, or after it is started again when the system has destroyed it
+    default void runOnActivity(Activity from, Runnable action) {
+        action.run();
+    }
 }

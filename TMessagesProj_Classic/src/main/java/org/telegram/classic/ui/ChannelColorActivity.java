@@ -133,7 +133,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
             }
         }
         if (currentReplyEmoji != selectedReplyEmoji) {
-            lvl = Math.max(lvl, getMessagesController().channelBgIconLevelMin);
+            lvl = Math.max(lvl, getMessagesController().config.channelBgIconLevelMin.get());
         }
         if (currentProfileColor != selectedProfileColor) {
             MessagesController.PeerColors peerColors = getMessagesController().profilePeerColors;
@@ -155,19 +155,19 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
     }
 
     protected int getProfileIconLevelMin() {
-        return getMessagesController().channelProfileIconLevelMin;
+        return getMessagesController().config.channelProfileIconLevelMin.get();
     }
 
     protected int getCustomWallpaperLevelMin() {
-        return getMessagesController().channelCustomWallpaperLevelMin;
+        return getMessagesController().config.channelCustomWallpaperLevelMin.get();
     }
 
     protected int getWallpaperLevelMin() {
-        return getMessagesController().channelWallpaperLevelMin;
+        return getMessagesController().config.channelWallpaperLevelMin.get();
     }
 
     protected int getEmojiStatusLevelMin() {
-        return getMessagesController().channelEmojiStatusLevelMin;
+        return getMessagesController().config.channelEmojiStatusLevelMin.get();
     }
 
     protected int getEmojiStickersLevelMin() {
@@ -775,7 +775,7 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
                     lvl = peerColor.getLvl(isGroup);
                 }
             }
-            if (currentReplyEmoji != selectedReplyEmoji && getMessagesController().channelBgIconLevelMin > currentLevel) {
+            if (currentReplyEmoji != selectedReplyEmoji && getMessagesController().config.channelBgIconLevelMin.get() > currentLevel) {
                 type = LimitReachedBottomSheet.TYPE_BOOSTS_FOR_REPLY_ICON;
             }
             if (currentProfileEmoji != selectedProfileEmoji && getProfileIconLevelMin() > currentLevel) {
@@ -1150,8 +1150,8 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
                     if (position == replyEmojiRow) {
                         emojiCell.setAdaptiveEmojiColor(currentAccount, selectedReplyColor, true);
                         emojiCell.setText(LocaleController.getString(R.string.ChannelReplyLogo));
-                        if (currentLevel < getMessagesController().channelBgIconLevelMin) {
-                            emojiCell.setLockLevel(getMessagesController().channelBgIconLevelMin);
+                        if (currentLevel < getMessagesController().config.channelBgIconLevelMin.get()) {
+                            emojiCell.setLockLevel(getMessagesController().config.channelBgIconLevelMin.get());
                         } else {
                             emojiCell.setLockLevel(0);
                         }

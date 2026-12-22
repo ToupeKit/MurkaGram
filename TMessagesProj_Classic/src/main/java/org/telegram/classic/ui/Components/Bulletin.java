@@ -66,6 +66,7 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
@@ -2449,6 +2450,7 @@ public class Bulletin {
                 if (Build.VERSION.SDK_INT >= 28) {
                     params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                 }
+                AndroidUtilities.murkaKeepMaxRefreshRate(params); // MurkaGram: this window asks for the top refresh rate itself
                 window.setAttributes(params);
                 AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(Theme.getColor(Theme.key_windowBackgroundGray)) > 0.721f);
             } catch (Exception ignore) {}
@@ -2482,7 +2484,11 @@ public class Bulletin {
             @Override
             public void addView(View child) {
                 super.addView(child);
-                BulletinWindow.this.show();
+                try {
+                    BulletinWindow.this.show();
+                } catch (WindowManager.BadTokenException e) { // MurkaGram: the activity is gone, a lost toast is better than a crash
+                    FileLog.e(e);
+                }
             }
 
             @Override

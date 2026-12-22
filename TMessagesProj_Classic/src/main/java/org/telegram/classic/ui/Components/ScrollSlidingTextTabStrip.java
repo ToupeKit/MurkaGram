@@ -529,7 +529,7 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView {
             tab.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
 //            tab.setSingleLine(true);
             tab.setMaxLines(2);
-            tab.setTypeface(AndroidUtilities.bold());
+            tab.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
             tab.setPadding(dp(16), 0, dp(16), 0);
             tab.setOnClickListener(v -> {
                 scrollTo(id, tabsContainer.indexOfChild(v), v);

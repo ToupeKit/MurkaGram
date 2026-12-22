@@ -1931,6 +1931,7 @@ public class ContentPreviewViewer {
                 FileLog.e(e);
             }
             WindowManager wm = (WindowManager) parentActivity.getSystemService(Context.WINDOW_SERVICE);
+            AndroidUtilities.murkaKeepMaxRefreshRate(windowLayoutParams); // MurkaGram: this window asks for the top refresh rate itself
             wm.addView(windowView, windowLayoutParams);
 
 

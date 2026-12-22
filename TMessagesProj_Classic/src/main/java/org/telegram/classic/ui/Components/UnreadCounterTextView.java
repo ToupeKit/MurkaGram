@@ -50,10 +50,10 @@ public class UnreadCounterTextView extends View {
     public UnreadCounterTextView(Context context) {
         super(context);
         textPaint.setTextSize(AndroidUtilities.dp(13));
-        textPaint.setTypeface(AndroidUtilities.bold());
+        textPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
 
         layoutPaint.setTextSize(AndroidUtilities.dp(15));
-        layoutPaint.setTypeface(AndroidUtilities.bold());
+        layoutPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
     }
 
     public void setText(CharSequence text, boolean animatedFromBottom) {
@@ -64,7 +64,7 @@ public class UnreadCounterTextView extends View {
         this.animatedFromBottom = animatedFromBottom;
         textLayoutOut = textLayout;
         iconOut = icon;
-        layoutPaint.setTypeface(AndroidUtilities.bold());
+        layoutPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
         layoutTextWidth = (int) Math.ceil(layoutPaint.measureText(text, 0, text.length()));
         icon = null;
         textLayout = new StaticLayout(text, layoutPaint, layoutTextWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, true);
@@ -87,7 +87,7 @@ public class UnreadCounterTextView extends View {
     }
 
     public void setText(CharSequence text) {
-        layoutPaint.setTypeface(AndroidUtilities.bold());
+        layoutPaint.setTypeface(AndroidUtilities.bold(AndroidUtilities.BOLD_BUTTONS)); // MurkaGram
         layoutTextWidth = (int) Math.ceil(layoutPaint.measureText(text, 0, text.length()));
         icon = null;
         textLayout = new StaticLayout(text, layoutPaint, layoutTextWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, true);

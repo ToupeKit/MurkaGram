@@ -13,7 +13,7 @@ import org.telegram.classic.ui.ActionBar.BaseFragment;
 import org.telegram.classic.ui.Components.LayoutHelper;
 import org.webrtc.EglBase;
 import org.webrtc.RendererCommon;
-import org.webrtc.TextureViewRenderer;
+import org.telegram.messenger.voip.render.TextureViewRenderer; // MurkaGram: 13.4.6
 
 public class TestCameraFragment extends BaseFragment {
 
