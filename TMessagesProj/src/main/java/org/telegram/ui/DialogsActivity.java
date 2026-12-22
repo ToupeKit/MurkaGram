@@ -7084,7 +7084,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), (dialog, which) -> MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askedAboutMiuiLockscreen", true).commit())
                     .create());
             }
-        } else if (folderId == 0 && communityId == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !notificationManager.canUseFullScreenIntent()) {
+        } else if (folderId == 0 && communityId == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !notificationManager.canUseFullScreenIntent() && !MessagesController.getGlobalNotificationsSettings().getBoolean("askedAboutFSILockscreen", false)) { // MurkaGram: once declined, let the next prompt show
             if (getParentActivity() == null) {
                 return;
             }
@@ -7105,6 +7105,30 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     })
                     .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), (dialog, which) -> MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askedAboutFSILockscreen", true).commit())
+                    .create());
+            }
+        } else if (!onlySelect && folderId == 0 && communityId == 0 && murkaShouldAskBatteryOptimization()) {
+            // MurkaGram: without FCM, messages and calls arrive over the background connection, which Android kills
+            // when the app is battery-optimized; ask (at most every 3 days) to allow unrestricted background activity
+            if (getParentActivity() != null) {
+                MessagesController.getGlobalNotificationsSettings().edit().putLong("murkaAskedBatteryTime", System.currentTimeMillis()).apply();
+                showDialog(new AlertDialog.Builder(getParentActivity())
+                    .setTopAnimation(R.raw.permission_request_apk, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, getThemedColor(Theme.key_dialogTopBackground))
+                    .setMessage(getString(R.string.MurkaBatteryOptimization))
+                    .setPositiveButton(getString(R.string.PermissionOpenSettings), (dialog, which) -> {
+                        try {
+                            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                            intent.setData(Uri.parse("package:" + ApplicationLoader.applicationContext.getPackageName()));
+                            getParentActivity().startActivity(intent);
+                        } catch (Exception x) {
+                            try {
+                                getParentActivity().startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                            } catch (Exception xx) {
+                                FileLog.e(xx);
+                            }
+                        }
+                    })
+                    .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), null)
                     .create());
             }
         }
@@ -14609,5 +14633,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         keys.add(Theme.key_dialogButtonSelector);
         keys.add(Theme.key_actionBarDefaultSubmenuItem);
         keys.add(Theme.key_actionBarDefaultSubmenuBackground);
+    }
+
+    // MurkaGram: battery optimization prompt, see onResume
+    private static boolean murkaShouldAskBatteryOptimization() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !ApplicationLoader.isKeepAliveServiceEnabled()) {
+            return false;
+        }
+        if (System.currentTimeMillis() - MessagesController.getGlobalNotificationsSettings().getLong("murkaAskedBatteryTime", 0) < 3 * 24 * 60 * 60 * 1000L) {
+            return false;
+        }
+        try {
+            final android.os.PowerManager pm = (android.os.PowerManager) ApplicationLoader.applicationContext.getSystemService(android.content.Context.POWER_SERVICE);
+            return pm != null && !pm.isIgnoringBatteryOptimizations(ApplicationLoader.applicationContext.getPackageName());
+        } catch (Exception e) {
+            return false;
+        }
     }
 }

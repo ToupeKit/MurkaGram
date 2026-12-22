@@ -357,6 +357,9 @@ public class ApplicationLoader extends Application {
                 super.onActivityStarted(activity);
                 if (wasInBackground) {
                     ensureCurrentNetworkGet(true);
+                    // MurkaGram: the keep-alive service may have failed to start in the foreground from the background
+                    // (process started by the system); the app is visible now, so this start is allowed
+                    AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
                 }
             }
         };
@@ -393,19 +396,34 @@ public class ApplicationLoader extends Application {
         NotificationCenter.sanitize();
     });
 
-    public static void startPushService() {
-        SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
-        boolean enabled;
-        if (preferences.contains("pushService")) {
-            enabled = preferences.getBoolean("pushService", true);
-        } else {
-            enabled = MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
-        }
-        if (enabled) {
-            try {
-                applicationContext.startService(new Intent(applicationContext, NotificationsService.class));
-            } catch (Throwable ignore) {
+    // MurkaGram: the keep-alive service is on unless the user turned it off. Telegram's servers cannot deliver FCM pushes
+    // to our own Firebase project (own api_id), so messages and calls only arrive while the process with its background
+    // (push) connection is alive; the server's "keep_alive_service" app config (off for regular apps) must not disable it.
+    public static boolean isKeepAliveServiceEnabled() {
+        return MessagesController.getGlobalNotificationsSettings().getBoolean("pushService", true);
+    }
 
+    public static void startPushService() {
+        boolean enabled = isKeepAliveServiceEnabled();
+        if (enabled) {
+            // MurkaGram: on Android 8+ a plain startService() from the background throws (and the service is killed
+            // about a minute after the app leaves the screen), so the service runs in the foreground
+            final Intent intent = new Intent(applicationContext, NotificationsService.class);
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    applicationContext.startForegroundService(intent);
+                } else {
+                    applicationContext.startService(intent);
+                }
+            } catch (Throwable e) {
+                // Android 12+: a foreground service can't be started from the background unless the app is exempt
+                // from battery optimization; it will be started the next time the app is opened
+                FileLog.e(e);
+                try {
+                    applicationContext.startService(intent);
+                } catch (Throwable ignore) {
+
+                }
             }
         } else {
             applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));

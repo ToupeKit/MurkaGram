@@ -171,7 +171,7 @@ public class VoIPGroupNotification {
         if (Build.VERSION.SDK_INT < 26) return;
         final NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
 
-        final Intent intent = new Intent(context, LaunchActivity.class)
+        final Intent intent = new Intent(context, org.telegram.messenger.UiEdition.bridge().component(org.telegram.messenger.UiBridge.COMPONENT_LAUNCH)) // MurkaGram: dual UI, open the active edition directly (no trampoline over the lock screen)
             .setAction("voip")
             .putExtra("group_call_invite_msg_id", msg_id)
             .putExtra("currentAccount", account);
@@ -265,7 +265,7 @@ public class VoIPGroupNotification {
             PendingIntent.getActivity(
                 context,
                 0,
-                new Intent(context, LaunchActivity.class)
+                new Intent(context, org.telegram.messenger.UiEdition.bridge().component(org.telegram.messenger.UiBridge.COMPONENT_LAUNCH)) // MurkaGram: dual UI, open the active edition directly (no trampoline over the lock screen)
                     .setAction("voip_answer")
                     .putExtra(LaunchActivity.EXTRA_VOIP_ANSWER_TOKEN, LaunchActivity.VOIP_ANSWER_TOKEN)
                     .putExtra("group_call_invite_msg_id", msg_id)

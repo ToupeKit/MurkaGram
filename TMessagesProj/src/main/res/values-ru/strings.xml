@@ -186,6 +186,10 @@
     <string name="MurkaEditionInstallTitle">Установка редакции</string>
     <string name="MurkaEditionInstallConfirm">Будет установлена редакция %1$s. Приложение перезапустится, чаты и настройки сохранятся.</string>
     <string name="MurkaEditionNoSpace">Недостаточно свободного места для установки редакции. Освободите место и попробуйте снова.</string>
+    <string name="MurkaKeepAliveChannel">Фоновое подключение</string>
+    <string name="MurkaKeepAliveTitle">Получение сообщений и звонков</string>
+    <string name="MurkaKeepAliveText">MurkaGram остаётся на связи в фоне. Нажмите, чтобы скрыть это уведомление.</string>
+    <string name="MurkaBatteryOptimization">Чтобы получать сообщения и звонки, когда MurkaGram закрыт, разрешите ему работать в фоне без ограничений батареи.</string>
     <string name="LanguageName">Русский</string>
     <string name="English">Английский</string>
     <string name="LanguageNameInEnglish">Russian</string>

@@ -292,11 +292,10 @@ public class ConnectionsManager extends BaseController {
 
     public boolean isPushConnectionEnabled() {
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
-        if (preferences.contains("pushConnection")) {
-            return preferences.getBoolean("pushConnection", true);
-        } else {
-            return MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("backgroundConnection", false);
-        }
+        // MurkaGram: on unless the user turned it off. Telegram's servers cannot deliver FCM pushes to our own Firebase
+        // project (own api_id), so the internal push session (token_type 7) is what delivers messages and calls in the
+        // background; the server's "background_connection" app config (off for regular apps) must not disable it.
+        return preferences.getBoolean("pushConnection", true);
     }
 
     public long getCurrentTimeMillis() {

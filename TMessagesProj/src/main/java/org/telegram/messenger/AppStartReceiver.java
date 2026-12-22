@@ -24,6 +24,9 @@ public class AppStartReceiver extends BroadcastReceiver {
                 }
                 ApplicationLoader.startPushService();
             });
+        } else if (intent != null && (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction()) || "org.telegram.start".equals(intent.getAction()))) {
+            // MurkaGram: restart the keep-alive service after an app update and after it was destroyed
+            AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
         }
     }
 }

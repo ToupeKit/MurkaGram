@@ -140,7 +140,7 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
 
         final NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
 
-        final Intent intent = new Intent(context, LaunchActivity.class).setAction("voip");
+        final Intent intent = new Intent(context, org.telegram.messenger.UiEdition.bridge().component(org.telegram.messenger.UiBridge.COMPONENT_LAUNCH)).setAction("voip"); // MurkaGram: dual UI, open the active edition directly (no trampoline over the lock screen)
         final Notification.Builder builder = new Notification.Builder(context)
             .setContentTitle(LocaleController.getString(video ? R.string.VoipInVideoCallBranding : R.string.VoipInCallBranding))
             .setSmallIcon(R.drawable.call)
@@ -229,7 +229,7 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
             PendingIntent.getActivity(
                 context,
                 0,
-                new Intent(context, LaunchActivity.class).setAction("voip_answer").putExtra(LaunchActivity.EXTRA_VOIP_ANSWER_TOKEN, LaunchActivity.VOIP_ANSWER_TOKEN),
+                new Intent(context, org.telegram.messenger.UiEdition.bridge().component(org.telegram.messenger.UiBridge.COMPONENT_LAUNCH)).setAction("voip_answer").putExtra(LaunchActivity.EXTRA_VOIP_ANSWER_TOKEN, LaunchActivity.VOIP_ANSWER_TOKEN), // MurkaGram: dual UI, open the active edition directly (no trampoline over the lock screen)
                 PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_CANCEL_CURRENT
             );
 

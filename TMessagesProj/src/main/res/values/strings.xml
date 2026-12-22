@@ -186,6 +186,10 @@
     <string name="MurkaEditionInstallTitle">Install edition</string>
     <string name="MurkaEditionInstallConfirm">The %1$s edition will be installed. The app will restart, your chats and settings will be kept.</string>
     <string name="MurkaEditionNoSpace">Not enough free space to install the edition. Free up some space and try again.</string>
+    <string name="MurkaKeepAliveChannel">Background connection</string>
+    <string name="MurkaKeepAliveTitle">Receiving messages and calls</string>
+    <string name="MurkaKeepAliveText">MurkaGram stays connected in the background. Tap to hide this notification.</string>
+    <string name="MurkaBatteryOptimization">To receive messages and calls when MurkaGram is closed, allow it to run in the background without battery restrictions.</string>
     <string name="LanguageName">English</string>
     <string name="English">English</string>
     <string name="LanguageNameInEnglish">English</string>

@@ -279,7 +279,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     public final static String EXTRA_FORCE_REQUEST = "force_request";
     // MurkaGram: 13.2.2 call-answer protection (core-13)
     public final static String EXTRA_VOIP_ANSWER_TOKEN = "voip_answer_token";
-    public final static String VOIP_ANSWER_TOKEN = java.util.UUID.randomUUID().toString();
+    // MurkaGram: dual UI, the core (VoIPPreNotificationService, VoIPGroupNotification) signs "voip_answer" intents with the
+    // modern LaunchActivity token; an own random token here made "Answer" from the notification do nothing in classic
+    public final static String VOIP_ANSWER_TOKEN = org.telegram.ui.LaunchActivity.VOIP_ANSWER_TOKEN;
     public boolean voipLaunchedInBackground; // MurkaGram: read by the 13.2.2 core, never set by our UI (core-13)
     public final static Pattern PREFIX_T_ME_PATTERN = Pattern.compile("^(?:http(?:s|)://|)([A-z0-9-]+?)\\.t\\.me");
 

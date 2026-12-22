@@ -972,7 +972,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				}
 			}
 			if (intent.getBooleanExtra("start_incall_activity", false)) {
-				Intent intent1 = new Intent(this, LaunchActivity.class).setAction(user != null ? "voip" : "voip_chat").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+				Intent intent1 = new Intent(this, org.telegram.messenger.UiEdition.bridge().component(org.telegram.messenger.UiBridge.COMPONENT_LAUNCH)).setAction(user != null ? "voip" : "voip_chat").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); // MurkaGram: dual UI, open the active edition directly (no trampoline over the lock screen)
 				if (chat != null) {
 					intent1.putExtra("currentAccount", currentAccount);
 				}
@@ -4120,7 +4120,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	private void showNotification(String name, Bitmap photo) {
-		Intent intent = new Intent(this, LaunchActivity.class).setAction(groupCall != null ? "voip_chat" : "voip");
+		Intent intent = new Intent(this, org.telegram.messenger.UiEdition.bridge().component(org.telegram.messenger.UiBridge.COMPONENT_LAUNCH)).setAction(groupCall != null ? "voip_chat" : "voip"); // MurkaGram: dual UI, open the active edition directly (no trampoline over the lock screen)
 		if (groupCall != null) {
 			intent.putExtra("currentAccount", currentAccount);
 		}
@@ -4611,7 +4611,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	private Class<? extends Activity> getUIActivityClass() {
-		return LaunchActivity.class;
+		return org.telegram.messenger.UiEdition.bridge().component(org.telegram.messenger.UiBridge.COMPONENT_LAUNCH); // MurkaGram: dual UI
 	}
 
 	@TargetApi(Build.VERSION_CODES.O)
@@ -4657,7 +4657,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				FileLog.d("Starting incall activity for incoming call");
 			}
 			try {
-				PendingIntent.getActivity(VoIPService.this, 12345, new Intent(VoIPService.this, LaunchActivity.class).setAction("voip"), PendingIntent.FLAG_MUTABLE).send();
+				PendingIntent.getActivity(VoIPService.this, 12345, new Intent(VoIPService.this, org.telegram.messenger.UiEdition.bridge().component(org.telegram.messenger.UiBridge.COMPONENT_LAUNCH)).setAction("voip"), PendingIntent.FLAG_MUTABLE).send(); // MurkaGram: dual UI, open the active edition directly (no trampoline over the lock screen)
 			} catch (Exception x) {
 				if (BuildVars.LOGS_ENABLED) {
 					FileLog.e("Error starting incall activity", x);
@@ -5335,7 +5335,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	private void showIncomingNotification(String name, TLObject userOrChat, boolean video, int additionalMemberCount) {
-		Intent intent = new Intent(this, LaunchActivity.class);
+		Intent intent = new Intent(this, org.telegram.messenger.UiEdition.bridge().component(org.telegram.messenger.UiBridge.COMPONENT_LAUNCH)); // MurkaGram: dual UI, open the active edition directly (no trampoline over the lock screen)
 		intent.setAction("voip");
 
 		Notification.Builder builder = new Notification.Builder(this)
