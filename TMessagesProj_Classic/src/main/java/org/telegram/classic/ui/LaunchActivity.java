@@ -138,6 +138,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.MurkaAntiScam; // MurkaGram
 import org.telegram.messenger.MurkaConfig; // MurkaGram
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.Plugins;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.OpenAttachedMenuBotReceiver;
 import org.telegram.messenger.PushListenerController;
@@ -753,6 +754,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 } else if (id == DrawerLayoutAdapter.ID_MURKA_NEWS) { // MurkaGram: «Новости»
                     drawerLayoutContainer.closeDrawer(false);
                     org.telegram.ui.MurkaHostActivity.open(LaunchActivity.this, new org.telegram.ui.NewsActivity().murkaSetStandalone());
+                } else if (id == DrawerLayoutAdapter.ID_MURKA_PLUGINS) { // MurkaGram: plugins
+                    drawerLayoutContainer.closeDrawer(false);
+                    Plugins.openPluginsScreen(LaunchActivity.this);
                 } else if (id == DrawerLayoutAdapter.ID_MURKA_GHOST) { // MurkaGram: «Включить/Выключить режим призрака»
                     MurkaConfig.toggleGhostModeAndApply(); // постит murkaDrawerItemsChanged → подпись в меню обновится
                     // MurkaGram: закрываем меню и показываем уведомление о новом состоянии
@@ -913,6 +917,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.billingConfirmPurchaseError);
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.tlSchemeParseException);
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.murkaDrawerItemsChanged); // MurkaGram
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pluginMenuItemsUpdated); // MurkaGram: plugins
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         LiteMode.addOnPowerSaverAppliedListener(onPowerSaverCallback = this::onPowerSaver);
         if (actionBarLayout.getFragmentStack().isEmpty() && (layersActionBarLayout == null || layersActionBarLayout.getFragmentStack().isEmpty())) {
@@ -1084,6 +1089,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         BackupAgent.requestBackup(); // MurkaGram: core-13
 
         RestrictedLanguagesSelectActivity.checkRestrictedLanguages(false);
+        Plugins.onUiStart(this); // MurkaGram: plugins, after handleIntent (safe mode)
 //        if (Build.VERSION.SDK_INT >= 34) {
 //            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
 //                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
@@ -1654,6 +1660,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             showTosActivity(account, UserConfig.getInstance(account).unacceptedTermsOfService);
         }
         updateCurrentConnectionState(currentAccount);
+        Plugins.onAccountChanged(account); // MurkaGram: plugins
 
         switchingAccount = false;
     }
@@ -1964,6 +1971,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         if (AndroidUtilities.handleProxyIntent(this, intent, true)) { // MurkaGram: core-13
             return true;
+        }
+        // MurkaGram: plugins. In a locked app a plugin file waits for the passcode like the other intents, the safe mode shortcut works at once
+        if (intent != null && !restore) {
+            if (Plugins.ACTION_SAFE_MODE.equals(intent.getAction())) {
+                if (!fromPassword) {
+                    Plugins.handleIntent(this, intent);
+                }
+            } else if ((fromPassword || !AndroidUtilities.needShowPasscode() && !SharedConfig.isWaitingForPasscodeEnter) && Plugins.handleIntent(this, intent)) {
+                return true;
+            }
         }
         if (intent == null || !Intent.ACTION_MAIN.equals(intent.getAction())) {
             if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
@@ -6842,6 +6859,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.billingConfirmPurchaseError);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.tlSchemeParseException);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.murkaDrawerItemsChanged); // MurkaGram
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginMenuItemsUpdated); // MurkaGram: plugins
 
         if (onPowerSaverCallback != null) {
             LiteMode.removeOnPowerSaverAppliedListener(onPowerSaverCallback);
@@ -7009,6 +7027,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         isResumed = false;
         org.telegram.utils.twidget.WidgetMedia.onAppPaused(true); // MurkaGram: widgets in messages
         pipActivityHandler.onPause();
+        Plugins.onAppEvent(Plugins.EVENT_PAUSE); // MurkaGram: plugins
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
         ApplicationLoader.mainInterfacePaused = true;
         int account = currentAccount;
@@ -7129,6 +7148,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onDestroy() {
         if (murkaRedirected) { super.onDestroy(); return; } // MurkaGram: dual UI, trampoline
         isActive = false;
+        Plugins.onAppEvent(Plugins.EVENT_STOP); // MurkaGram: plugins
         if (PhotoViewer.getPipInstance() != null) {
             PhotoViewer.getPipInstance().destroyPhotoViewer();
         }
@@ -7292,6 +7312,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (ApplicationLoader.applicationLoaderInstance != null) {
             ApplicationLoader.applicationLoaderInstance.onResume();
         }
+        Plugins.onAppEvent(Plugins.EVENT_RESUME); // MurkaGram: plugins
         if (whenResumed != null) {
             whenResumed.run();
             whenResumed = null;
@@ -7980,7 +8001,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (enabled) {
                 ForumUtilities.switchAllFragmentsInStackToForum(chatId, actionBarLayout);
             }
-        } else if (id == NotificationCenter.storiesEnabledUpdate || id == NotificationCenter.murkaDrawerItemsChanged) { // MurkaGram: + murkaDrawerItemsChanged
+        } else if (id == NotificationCenter.storiesEnabledUpdate || id == NotificationCenter.murkaDrawerItemsChanged || id == NotificationCenter.pluginMenuItemsUpdated) { // MurkaGram: + murkaDrawerItemsChanged, pluginMenuItemsUpdated
             if (drawerLayoutAdapter != null) {
                 drawerLayoutAdapter.notifyDataSetChanged();
             }

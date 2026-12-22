@@ -831,6 +831,7 @@ public class UItem extends AdapterWithDiffUtils.Item {
                         object == item.object &&
                         TextUtils.equals(text, item.text) &&
                         TextUtils.equals(textValue, item.textValue) &&
+                        TextUtils.equals(subtext, item.subtext) && // MurkaGram: plugins
                         iconResId == item.iconResId &&
                         accent == item.accent &&
                         red == item.red

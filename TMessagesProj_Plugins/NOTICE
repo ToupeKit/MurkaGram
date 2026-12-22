@@ -1,0 +1,29 @@
+MurkaGram plugins module (TMessagesProj_Plugins)
+
+Based on the plugin engine and the Python SDK of exteraGram, https://github.com/exteraSquad/exteraGram
+Copyright @exteraGram, 2022-2026. GNU GPL v. 3 or later with the additional terms, see LICENSE and ADDITIONAL_TERMS.md.
+Modified by MurkaGram in 2026: official Chaquopy, Aliuhook instead of the own hook library, no partial hooks, no code
+analyzer, no plugin catalog, no updates of the SDK over the network. MurkaGram is not made or supported by exteraGram.
+
+Third-party components, downloaded by the build, not stored in this repository:
+
+Chaquopy 17.2.0           MIT                  https://github.com/chaquo/chaquopy
+CPython 3.11              PSF License          https://www.python.org
+Aliuhook 1.1.4            OSL-3.0              https://github.com/Aliucord/hook
+LSPlant (Aliucord build)  LGPL-3.0             https://github.com/LSPosed/LSPlant
+Dobby 1.2 (in Aliuhook)   Apache-2.0           https://github.com/jmpews/Dobby
+MVEL 2.5.4.Final          Apache-2.0           https://github.com/mvel/mvel
+dexmaker 2.28.6           Apache-2.0           https://github.com/linkedin/dexmaker
+OkHttp 4.12.0             Apache-2.0           https://github.com/square/okhttp
+
+Python packages:
+
+beautifulsoup4, soupsieve, PyYAML, urllib3, charset-normalizer   MIT
+requests                                                         Apache-2.0
+packaging                                                        Apache-2.0 or BSD-2-Clause
+idna                                                             BSD-3-Clause
+certifi                                                          MPL-2.0
+typing-extensions                                                PSF-2.0
+
+Native libraries inside the Python runtime and packages: OpenSSL, SQLite, libyaml
+(each under its own licence, built by the Chaquopy project).

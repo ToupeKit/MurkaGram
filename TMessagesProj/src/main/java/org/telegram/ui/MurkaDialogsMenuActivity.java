@@ -12,6 +12,7 @@ import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MurkaConfig;
+import org.telegram.messenger.Plugins;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.Cells.TextCheckCell;
@@ -71,6 +72,9 @@ public class MurkaDialogsMenuActivity extends UniversalFragment {
         items.add(UItem.asHeader(LocaleController.getString(R.string.MurkaDrawerItems)));
         orderSectionId = adapter.reorderSectionStart();
         for (String key : order) {
+            if (key.equals("plugins") && !Plugins.isSupported()) {
+                continue;
+            }
             UItem item = UItem.asCheck(getItemId(key), getName(key)).setChecked(enabled.contains(key));
             item.object2 = key;
             items.add(item);
@@ -145,6 +149,7 @@ public class MurkaDialogsMenuActivity extends UniversalFragment {
             case "invite": return LocaleController.getString(R.string.InviteFriends);
             case "features": return LocaleController.getString(R.string.TelegramFeatures);
             case "ghost": return LocaleController.getString(R.string.MurkaDrawerGhost);
+            case "plugins": return LocaleController.getString(R.string.MurkaPlugins);
             default: return key;
         }
     }

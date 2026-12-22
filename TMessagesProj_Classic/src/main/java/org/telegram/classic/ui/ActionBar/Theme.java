@@ -6617,8 +6617,22 @@ public class Theme {
         if (currentTheme == null) {
             return;
         }
-        org.telegram.ui.ActionBar.Theme.murkaSyncColors(currentTheme.getKey(), currentTheme.currentAccentId, currentTheme.isDark(), currentColors);
+        // a theme file may leave a color to the defaults, and the defaults of the modern header are other ones (black on white)
+        final SparseIntArray colors = currentColors.clone();
+        for (int key : murkaHeaderKeys) {
+            if (colors.indexOfKey(key) < 0) {
+                colors.put(key, getColor(key));
+            }
+        }
+        org.telegram.ui.ActionBar.Theme.murkaSyncColors(currentTheme.getKey(), currentTheme.currentAccentId, currentTheme.isDark(), colors);
     }
+
+    private static final int[] murkaHeaderKeys = {
+        key_actionBarDefault, key_actionBarDefaultSelector, key_actionBarDefaultIcon, key_actionBarDefaultTitle, key_actionBarDefaultSubtitle,
+        key_actionBarDefaultSearch, key_actionBarDefaultSearchPlaceholder, key_actionBarDefaultSubmenuItem, key_actionBarDefaultSubmenuItemIcon,
+        key_actionBarDefaultSubmenuBackground, key_actionBarDefaultSubmenuSeparator, key_actionBarActionModeDefault, key_actionBarActionModeDefaultTop,
+        key_actionBarActionModeDefaultIcon, key_actionBarActionModeDefaultSelector
+    };
 
     public static void refreshThemeColors(boolean bg, boolean messages) {
         currentColors = currentColorsNoAccent.clone();

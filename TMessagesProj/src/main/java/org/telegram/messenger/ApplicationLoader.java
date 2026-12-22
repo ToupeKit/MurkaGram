@@ -354,6 +354,15 @@ public class ApplicationLoader extends Application {
         } catch (UnsatisfiedLinkError error) {
             throw new RuntimeException("can't load native libraries " +  Build.CPU_ABI + " lookup folder " + NativeLoader.getAbiFolder());
         }
+        // MurkaGram: plugins
+        if (Plugins.isSupported()) {
+            try {
+                BuildVars.BUILD_VERSION = applicationContext.getPackageManager().getPackageInfo(applicationContext.getPackageName(), 0).versionCode;
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            Plugins.onApplicationCreate();
+        }
         new ForegroundDetector(this) {
             @Override
             public void onActivityStarted(Activity activity) {

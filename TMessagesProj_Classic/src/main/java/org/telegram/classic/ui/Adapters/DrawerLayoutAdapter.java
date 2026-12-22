@@ -22,6 +22,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MurkaConfig; // MurkaGram
+import org.telegram.messenger.Plugins;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
@@ -33,15 +34,19 @@ import org.telegram.classic.ui.Cells.DrawerAddCell;
 import org.telegram.classic.ui.Cells.DrawerProfileCell;
 import org.telegram.classic.ui.Cells.DrawerUserCell;
 import org.telegram.classic.ui.Cells.EmptyCell;
+import org.telegram.classic.ui.Components.MurkaPluginsMenu;
 import org.telegram.classic.ui.Components.RecyclerListView;
 import org.telegram.classic.ui.Components.SideMenultItemAnimator;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter {
 
     public static final int ID_MURKA_NEWS = 1001; // MurkaGram: «Новости» (13.4), открываются в MurkaHostActivity
+    public static final int ID_MURKA_PLUGINS = 1002; // MurkaGram: plugins, their screen
+    public static final int ID_MURKA_PLUGIN_ITEM = 1003; // MurkaGram: plugins, an item added by a plugin
     public static final int ID_MURKA_GHOST = 1000; // MurkaGram: пункт «Включить/Выключить режим призрака»
 
     private Context mContext;
@@ -349,6 +354,13 @@ public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter {
                         newsHidden = true;
                     }
                     break;
+                case "plugins": // MurkaGram
+                    if (Plugins.isSupported()) {
+                        items.add(new Item(ID_MURKA_PLUGINS, LocaleController.getString(R.string.MurkaPlugins), R.drawable.msg_plugins));
+                    } else {
+                        newsHidden = true;
+                    }
+                    break;
                 case "profile":
                     items.add(new Item(16, LocaleController.getString(R.string.MyProfile), R.drawable.classic_left_status_profile));
                     if (!extraAdded) {
@@ -403,6 +415,15 @@ public class DrawerLayoutAdapter extends RecyclerListView.SelectionAdapter {
         }
         if (!extraAdded && !extra.isEmpty()) { // «Мой профиль» убран: статус и боты ставим в начало
             items.addAll(0, extra);
+        }
+        if (Plugins.isRunning()) { // MurkaGram: items added by plugins, always last
+            final List<Plugins.MenuItem> pluginItems = Plugins.menuItems(Plugins.MENU_DRAWER, MurkaPluginsMenu.drawerContext(UserConfig.selectedAccount, mContext));
+            if (!pluginItems.isEmpty() && !items.isEmpty() && items.get(items.size() - 1) != null) {
+                items.add(null); // divider
+            }
+            for (Plugins.MenuItem pluginItem : pluginItems) {
+                items.add(new Item(ID_MURKA_PLUGIN_ITEM, pluginItem.text, pluginItem.iconRes != 0 ? pluginItem.iconRes : R.drawable.msg_plugins).onClick(v -> pluginItem.onClick.run()));
+            }
         }
     }
 

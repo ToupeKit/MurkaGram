@@ -722,6 +722,9 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 } else {
                     cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
                 }
+                // MurkaGram: plugins, a second line under the title (cells are reused, so it is always set)
+                cell.heightDp = TextUtils.isEmpty(item.subtext) ? 50 : 60;
+                cell.setSubtitle(item.subtext);
                 cell.setDrawLoading(item.locked, 45, true);
                 cell.setEnabled(item.enabled, true);
                 break;

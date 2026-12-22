@@ -9,6 +9,7 @@ plugins {
 
 include ':TMessagesProj'
 include ':TMessagesProj_Classic' // MurkaGram: dual UI, classic 12.2.10 UI module
+include ':TMessagesProj_Plugins' // MurkaGram: plugin engine ported from exteraGram (Android 8+, arm)
 include ':TMessagesProj_App'
 include ':TMessagesProj_AppHuawei'
 include ':TMessagesProj_AppHockeyApp'
@@ -23,6 +24,14 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // MurkaGram: plugins, Aliuhook (method hooks)
+        maven {
+            url 'https://maven.aliucord.com/releases'
+            content {
+                includeGroup 'com.aliucord'
+                includeGroup 'com.aliucord.lsplant'
+            }
+        }
     }
 }
 

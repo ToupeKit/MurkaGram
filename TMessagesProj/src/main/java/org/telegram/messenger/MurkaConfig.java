@@ -83,9 +83,9 @@ public class MurkaConfig {
     // MurkaGram: «Меню «⋮» в списке чатов» (интерфейс 13.2.2) — все пункты в порядке показа через запятую,
     // выключенные с префиксом "-"; null = как в 13.2.2. Старый формат (только включённые, без "-") читается так же.
     // Ключи совпадают с ключами бокового меню 12.2.10 ("newgroup", "saved", "ghost", ...) там, где смысл тот же.
-    public static final String[] DIALOGS_MENU_ALL = {"night", "profile", "newgroup", "secret", "channel", "contacts", "calls", "saved", "bots", "settings", "murka", "invite", "features", "ghost"};
+    public static final String[] DIALOGS_MENU_ALL = {"night", "profile", "newgroup", "secret", "channel", "contacts", "calls", "saved", "bots", "settings", "murka", "invite", "features", "ghost", "plugins"};
     // Порядок по умолчанию: сначала пункты 13.2.2 в их родном порядке, затем остальные (выключены).
-    public static final String[] DIALOGS_MENU_DEFAULT_ORDER = {"night", "contacts", "calls", "newgroup", "saved", "bots", "settings", "profile", "secret", "channel", "murka", "invite", "features", "ghost"};
+    public static final String[] DIALOGS_MENU_DEFAULT_ORDER = {"night", "contacts", "calls", "newgroup", "saved", "bots", "settings", "profile", "secret", "channel", "murka", "invite", "features", "ghost", "plugins"};
     public static String dialogsMenuItems;
 
     // MurkaGram: «Предупреждение призрака» перед просмотром одноразовых/самоуничтожающихся медиа.

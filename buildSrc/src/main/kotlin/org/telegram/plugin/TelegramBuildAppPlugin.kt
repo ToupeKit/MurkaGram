@@ -75,6 +75,19 @@ class TelegramBuildAppPlugin : Plugin<Project> {
                         include("classic_strings.xml")
                     }
                 )
+                // MurkaGram: plugins, only this app has the module
+                if (project.path == ":TMessagesProj_App") {
+                    stringsXml.from(
+                        project.rootProject.fileTree("TMessagesProj_Plugins/src/main/res/values") {
+                            include("strings.xml")
+                        }
+                    )
+                    localizationFiles.from(
+                        project.rootProject.fileTree("TMessagesProj_Plugins/src/main/res") {
+                            include("values-*/strings.xml")
+                        }
+                    )
+                }
 
                 localizationFiles.from(
                     telegramModule.fileTree("src/main/res") {

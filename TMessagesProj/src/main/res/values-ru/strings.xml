@@ -138,6 +138,11 @@
     <string name="MurkaUnlimitedPinsInfo">Сверх лимита Telegram чаты закрепляются только на этом устройстве.</string>
     <string name="MurkaDrawerStatus">Эмодзи-статус</string>
     <string name="MurkaDrawerNews">Новости</string>
+    <string name="MurkaPlugins">Плагины</string>
+    <string name="MurkaPluginsInstall">Установить плагин</string>
+    <string name="MurkaPluginsSafeMode">Безопасный режим</string>
+    <string name="MurkaPluginsSafeModeShortcut">Запустить без плагинов</string>
+    <string name="MurkaPluginsBasedOn">Система плагинов основана на %1$s</string>
     <string name="MurkaSpeechSettings">Распознавание речи</string>
     <string name="MurkaSpeechSettingsInfo">Диктовка, субтитры и голосовые сообщения</string>
     <string name="MurkaDialogsMenuSettings">Меню «⋮» в списке чатов</string>

@@ -399,6 +399,13 @@ public class NotificationCenter {
     public static final int communityPendingRequestsUpdate = totalEvents++;
     public static final int communitySwitchedCollapsed = totalEvents++;
     public static final int aiChatStyleUpdated = totalEvents++; // [AI-ALWAYS] args: dialogId
+    // MurkaGram: plugins (names and modifiers as in exteraGram, plugins use them)
+    public static int pluginsUpdated = totalEvents++;
+    public static int pluginIsNotResponding = totalEvents++;
+    public static int pluginSettingsRegistered = totalEvents++;
+    public static int pluginSettingsUnregistered = totalEvents++;
+    public static int pluginMenuItemsUpdated = totalEvents++;
+    public static int pluginsPySdkInfoChanged = totalEvents++;
 
     public static boolean alreadyLogged;
 

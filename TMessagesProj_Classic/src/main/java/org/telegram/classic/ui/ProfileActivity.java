@@ -168,6 +168,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MurkaRegDate; // MurkaGram
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.Plugins;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.PasskeysController;
 import org.telegram.messenger.R;
@@ -225,6 +226,7 @@ import org.telegram.classic.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.classic.ui.Cells.UserCell;
 import org.telegram.classic.ui.Components.AlertsCreator;
 import org.telegram.classic.ui.Components.MurkaMD3; // MurkaGram
+import org.telegram.classic.ui.Components.MurkaPluginsMenu;
 import org.telegram.classic.ui.Components.AnimatedColor;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
@@ -3958,6 +3960,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             editItem.setContentDescription(LocaleController.getString(R.string.Edit));
         }
         otherItem = menu.addItem(10, R.drawable.classic_ic_ab_other, resourcesProvider);
+        otherItem.setSubMenuDelegate(new ActionBarMenuItem.ActionBarSubMenuItemDelegate() { // MurkaGram: plugins
+            @Override
+            public void onShowSubMenu() {
+                murkaUpdatePluginsItem();
+            }
+
+            @Override
+            public void onHideSubMenu() {
+
+            }
+        });
         ttlIconView = new ImageView(context);
         ttlIconView.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_actionBarDefaultIcon), PorterDuff.Mode.MULTIPLY));
         AndroidUtilities.updateViewVisibilityAnimated(ttlIconView, false, 0.8f, false);
@@ -12201,6 +12214,31 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return color;
     }
 
+    // MurkaGram: plugins, the page of the plugins' items in the three dots menu
+    private LinearLayout murkaPluginsPage;
+    private ActionBarMenuSubItem murkaPluginsItem;
+    private View murkaPluginsGap;
+
+    // MurkaGram: plugins, called every time before the menu is shown
+    private void murkaUpdatePluginsItem() {
+        if (murkaPluginsPage == null || otherItem == null) {
+            return;
+        }
+        boolean shown = false;
+        if (Plugins.isRunning()) {
+            final HashMap<String, Object> data = MurkaPluginsMenu.context(this);
+            MurkaPluginsMenu.putChat(data, getMessagesController().getChat(chatId));
+            MurkaPluginsMenu.putUser(data, getMessagesController().getUser(userId));
+            MurkaPluginsMenu.put(data, "encryptedChat", currentEncryptedChat);
+            MurkaPluginsMenu.put(data, "chatFull", chatInfo);
+            MurkaPluginsMenu.put(data, "userFull", userInfo);
+            MurkaPluginsMenu.put(data, "botInfo", botInfo);
+            shown = MurkaPluginsMenu.fillPage(murkaPluginsPage, otherItem.getPopupLayout().getSwipeBack(), Plugins.menuItems(Plugins.MENU_PROFILE, data), () -> otherItem.toggleSubMenu(), resourcesProvider);
+        }
+        murkaPluginsGap.setVisibility(shown ? View.VISIBLE : View.GONE);
+        murkaPluginsItem.setVisibility(shown ? View.VISIBLE : View.GONE);
+    }
+
     private void createActionBarMenu(boolean animated) {
         if (actionBar == null || otherItem == null) {
             return;
@@ -12431,6 +12469,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         if (selfUser && !myProfile) {
             otherItem.addSubItem(logout, R.drawable.classic_msg_leave, LocaleController.getString(R.string.LogOut));
+        }
+        murkaPluginsPage = null;
+        if (Plugins.isSupported()) { // MurkaGram: plugins, filled in murkaUpdatePluginsItem
+            murkaPluginsGap = otherItem.addColoredGap();
+            murkaPluginsGap.setVisibility(View.GONE);
+            murkaPluginsPage = MurkaPluginsMenu.createPage(otherItem.getContext());
+            murkaPluginsItem = otherItem.addSwipeBackItem(R.drawable.msg_plugins, null, LocaleController.getString(R.string.MurkaPlugins), murkaPluginsPage);
+            murkaPluginsItem.setVisibility(View.GONE);
         }
         if (!isPulledDown) {
             otherItem.hideSubItem(gallery_menu_save);

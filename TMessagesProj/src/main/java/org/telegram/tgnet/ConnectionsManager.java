@@ -42,6 +42,7 @@ import org.telegram.messenger.KeepAliveJob;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.Plugins;
 import org.telegram.messenger.PushListenerController;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.StatsController;
@@ -419,11 +420,27 @@ public class ConnectionsManager extends BaseController {
         return requestToken;
     }
 
-    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+    private void sendRequestInternal(TLObject request, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
         if (BuildVars.LOGS_ENABLED) {
-            FileLog.d("send request " + object + " with token = " + requestToken);
+            FileLog.d("send request " + request + " with token = " + requestToken);
         }
         try {
+            // MurkaGram: plugins, the request can be changed or cancelled
+            final TLObject object = Plugins.isRunning() ? Plugins.preRequest(request.getClass().getSimpleName(), currentAccount, request) : request;
+            if (object == null) {
+                if (BuildVars.LOGS_ENABLED) {
+                    FileLog.d("request cancelled by a plugin: " + request);
+                }
+                Utilities.stageQueue.postRunnable(() -> {
+                    if (onComplete != null) {
+                        onComplete.run(null, null);
+                    } else if (onCompleteTimestamp != null) {
+                        onCompleteTimestamp.run(null, null, 0);
+                    }
+                });
+                return;
+            }
+
             NativeByteBuffer buffer = new NativeByteBuffer(object.getObjectSize());
             object.serializeToStream(buffer);
             object.freeResources();
@@ -482,8 +499,10 @@ public class ConnectionsManager extends BaseController {
                         FileLog.d("java received " + resp + (error != null ? " error = " + error : "") + " messageId = 0x" + Long.toHexString(requestMsgId));
                         FileLog.dumpResponseAndRequest(currentAccount, object, resp, error, requestMsgId, finalStartRequestTime, requestToken);
                     }
-                    final TLObject finalResponse = resp;
-                    final TLRPC.TL_error finalError = error;
+                    // MurkaGram: plugins, null when nothing was changed
+                    final Plugins.PostRequest postRequest = Plugins.isRunning() ? Plugins.postRequest(request.getClass().getSimpleName(), currentAccount, resp, error) : null;
+                    final TLObject finalResponse = postRequest != null ? postRequest.response : resp;
+                    final TLRPC.TL_error finalError = postRequest != null ? postRequest.error : error;
                     Utilities.stageQueue.postRunnable(() -> {
                         if (onComplete != null) {
                             onComplete.run(finalResponse, finalError);

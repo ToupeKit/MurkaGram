@@ -12,6 +12,7 @@ import android.widget.TextView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MurkaConfig;
+import org.telegram.messenger.Plugins;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
@@ -27,8 +28,8 @@ public class MurkaDrawerSettingsActivity extends UniversalFragment {
     private static final int ID_RESET = 2;
     private static final int ID_ITEM_BASE = 1000;
 
-    // MurkaGram: + "status" (эмодзи-статус), "news" (показывается, только если новости доступны аккаунту)
-    private static final String[] ALL_KEYS = {"profile", "status", "newgroup", "secret", "channel", "contacts", "calls", "saved", "news", "settings", "invite", "features", "ghost", "div"};
+    // MurkaGram: + "status" (эмодзи-статус), "news" (показывается, только если новости доступны аккаунту), "plugins" (по умолчанию нет в меню)
+    private static final String[] ALL_KEYS = {"profile", "status", "newgroup", "secret", "channel", "contacts", "calls", "saved", "news", "settings", "invite", "features", "ghost", "plugins", "div"};
 
     private final ArrayList<String> keys = MurkaConfig.getDrawerItems();
     private int orderSectionId = -1;
@@ -142,6 +143,9 @@ public class MurkaDrawerSettingsActivity extends UniversalFragment {
         }
         final ArrayList<String> available = new ArrayList<>();
         for (String k : ALL_KEYS) {
+            if (k.equals("plugins") && !Plugins.isSupported()) {
+                continue;
+            }
             if (k.equals("div") || !keys.contains(k)) {
                 available.add(k);
             }
@@ -177,6 +181,7 @@ public class MurkaDrawerSettingsActivity extends UniversalFragment {
             case "invite": return R.drawable.msg_invite;
             case "features": return R.drawable.msg_help;
             case "ghost": return R.drawable.msg_murka_ghost;
+            case "plugins": return R.drawable.msg_plugins;
             default: return 0;
         }
     }
@@ -196,6 +201,7 @@ public class MurkaDrawerSettingsActivity extends UniversalFragment {
             case "invite": return LocaleController.getString(R.string.InviteFriends);
             case "features": return LocaleController.getString(R.string.TelegramFeatures);
             case "ghost": return LocaleController.getString(R.string.MurkaDrawerGhost);
+            case "plugins": return LocaleController.getString(R.string.MurkaPlugins);
             case "div": return LocaleController.getString(R.string.MurkaDrawerDivider);
             default: return key;
         }

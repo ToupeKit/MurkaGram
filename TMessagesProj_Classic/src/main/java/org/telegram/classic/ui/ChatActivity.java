@@ -211,6 +211,7 @@ import org.telegram.messenger.MurkaStorage;
 import org.telegram.messenger.MurkaTextDiff;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.Plugins;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SecretChatHelper;
@@ -499,6 +500,8 @@ public class ChatActivity extends BaseFragment implements
     private RecyclerListView.OnItemClickListener mentionsOnItemClickListener;
     private SuggestEmojiView suggestEmojiPanel;
     private ActionBarMenuItem.Item muteItem;
+    private ActionBarMenuItem.Item murkaPluginsItem; // MurkaGram: plugins
+    private LinearLayout murkaPluginsPage;
     private ActionBarMenuItem.Item muteItemGap;
     private ActionBarMenuItem.Item feeItemGap;
     private ActionBarMenuItem.Item feeItemText;
@@ -1222,6 +1225,8 @@ public class ChatActivity extends BaseFragment implements
 
     public final static int OPTION_MURKA_EDIT_HISTORY = 1000; // MurkaGram: «Изменения»
     public final static int OPTION_MURKA_READ = 1001; // MurkaGram: «Прочитать» (режим призрака)
+    public final static int OPTION_MURKA_PLUGINS = 1002; // MurkaGram: plugins, a page with their items
+    public final static int OPTION_MURKA_INSTALL_PLUGIN = 1003; // MurkaGram: plugins, a downloaded .plugin file
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -4238,6 +4243,17 @@ public class ChatActivity extends BaseFragment implements
             }
             headerItem = menu.addItem(chat_menu_options, R.drawable.classic_ic_ab_other, themeDelegate);
             headerItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
+            headerItem.setSubMenuDelegate(new ActionBarMenuItem.ActionBarSubMenuItemDelegate() { // MurkaGram: plugins
+                @Override
+                public void onShowSubMenu() {
+                    murkaUpdatePluginsItem();
+                }
+
+                @Override
+                public void onHideSubMenu() {
+
+                }
+            });
 
             if (currentUser != null && currentUser.self && chatMode != MODE_SAVED) {
                 savedChatsItem = headerItem.lazilyAddSubItem(view_as_topics, R.drawable.classic_msg_topics, LocaleController.getString(R.string.SavedViewAsChats));
@@ -4434,6 +4450,13 @@ public class ChatActivity extends BaseFragment implements
         if (currentChat != null && forumTopic != null && chatMode == 0) {
             closeTopicItem = headerItem.lazilyAddSubItem(topic_close, R.drawable.classic_msg_topic_close, LocaleController.getString(R.string.CloseTopic));
             closeTopicItem.setVisibility(currentChat != null && ChatObject.canManageTopic(currentAccount, currentChat, forumTopic) && forumTopic != null && !forumTopic.closed ? View.VISIBLE : View.GONE);
+        }
+        murkaPluginsItem = null;
+        murkaPluginsPage = null;
+        if (headerItem != null && chatMode != MODE_EDIT_BUSINESS_LINK && Plugins.isSupported()) { // MurkaGram: plugins, filled in murkaUpdatePluginsItem
+            murkaPluginsPage = MurkaPluginsMenu.createPage(context);
+            murkaPluginsItem = headerItem.lazilyAddSwipeBackItem(R.drawable.msg_plugins, null, LocaleController.getString(R.string.MurkaPlugins), murkaPluginsPage);
+            murkaPluginsItem.setVisibility(View.GONE);
         }
         menu.setVisibility(inMenuMode ? View.GONE : View.VISIBLE);
 
@@ -30172,6 +30195,7 @@ public class ChatActivity extends BaseFragment implements
             ArrayList<CharSequence> items = new ArrayList<>();
             final ArrayList<Integer> options = new ArrayList<>();
             View optionsView = null;
+            List<Plugins.MenuItem> murkaPluginItems = Collections.emptyList(); // MurkaGram: plugins
 
             if (AndroidUtilities.isAccessibilityScreenReaderEnabled() && message.messageOwner != null && message.messageOwner.from_id != null && message.messageOwner.from_id.user_id != getUserConfig().clientUserId && chatMode != MODE_SAVED) {
                 items.add(LocaleController.getString(R.string.OpenProfile));
@@ -30228,6 +30252,9 @@ public class ChatActivity extends BaseFragment implements
                 selectedObject = message;
                 selectedObjectGroup = groupedMessages;
                 fillMessageMenu(primaryMessage, icons, items, options);
+                if (!suggestEdit) {
+                    murkaPluginItems = murkaAddPluginOptions(message, groupedMessages, icons, items, options); // MurkaGram: plugins
+                }
             }
 
             if (selectedObject != null && selectedObject.isHiddenSensitive() && !selectedObject.isMediaSpoilersRevealed) {
@@ -30313,7 +30340,7 @@ public class ChatActivity extends BaseFragment implements
             final boolean isReactionsAvailableFinal = !suggestEdit && isReactionsAvailable && !primaryMessage.isMurkaDeleted(); // MurkaGram: нет реакций у удалённых
 
             int flags = 0;
-            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo) {
+            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo || options.contains(OPTION_MURKA_PLUGINS)) { // MurkaGram: + plugins
                 flags |= ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK;
             }
 
@@ -31040,6 +31067,13 @@ public class ChatActivity extends BaseFragment implements
                         }
                         processSelectedOption(options.get(i));
                     });
+                    if (option == OPTION_MURKA_PLUGINS) { // MurkaGram: plugins
+                        final LinearLayout pluginsPage = MurkaPluginsMenu.createPage(contentView.getContext());
+                        MurkaPluginsMenu.fillPage(pluginsPage, popupLayout.getSwipeBack(), murkaPluginItems, this::closeMenu, themeDelegate);
+                        final int pluginsPageIndex = popupLayout.addViewToSwipeBack(pluginsPage);
+                        cell.setRightIcon(R.drawable.classic_msg_arrowright);
+                        cell.setOnClickListener(v1 -> popupLayout.getSwipeBack().openForeground(pluginsPageIndex));
+                    }
                     if (option == OPTION_TRANSLATE) {
                         final boolean translateEnabled = getMessagesController().getTranslateController().isContextTranslateEnabled();
                         String toLangDefault = LocaleController.getInstance().getCurrentLocale().getLanguage();
@@ -32459,6 +32493,13 @@ public class ChatActivity extends BaseFragment implements
         switch (option) {
             case OPTION_MURKA_EDIT_HISTORY: { // MurkaGram
                 murkaShowEditHistory(murkaGetHistoryObject());
+                break;
+            }
+            case OPTION_MURKA_INSTALL_PLUGIN: { // MurkaGram: plugins
+                final File pluginFile = Plugins.getPluginFile(selectedObject);
+                if (pluginFile != null) {
+                    Plugins.showInstallDialog(getParentActivity(), pluginFile, selectedObject);
+                }
                 break;
             }
             case OPTION_MURKA_READ: { // MurkaGram: режим призрака — отправить прочтение до этого сообщения
@@ -40147,6 +40188,11 @@ public class ChatActivity extends BaseFragment implements
                         return;
                     }
                 }
+                final File murkaPluginFile = Plugins.getPluginFile(message); // MurkaGram: plugins
+                if (murkaPluginFile != null) {
+                    Plugins.showInstallDialog(getParentActivity(), murkaPluginFile, message);
+                    return;
+                }
                 if (message.getDocumentName().toLowerCase().endsWith("attheme")) {
                     File locFile = null;
                     if (message.messageOwner.attachPath != null && message.messageOwner.attachPath.length() != 0) {
@@ -44624,6 +44670,60 @@ public class ChatActivity extends BaseFragment implements
             options.add(OPTION_MURKA_READ);
             icons.add(R.drawable.classic_msg_view_file);
         }
+    }
+
+    // MurkaGram: plugins, the page of the plugins' items in the three dots menu; called every time before the menu is shown
+    private void murkaUpdatePluginsItem() {
+        if (murkaPluginsItem == null || headerItem == null) {
+            return;
+        }
+        boolean shown = false;
+        if (Plugins.isRunning()) {
+            final HashMap<String, Object> data = MurkaPluginsMenu.context(this);
+            MurkaPluginsMenu.putChat(data, currentChat);
+            MurkaPluginsMenu.putUser(data, currentUser);
+            MurkaPluginsMenu.put(data, "encryptedChat", currentEncryptedChat);
+            MurkaPluginsMenu.put(data, "chatFull", chatInfo);
+            MurkaPluginsMenu.put(data, "userFull", userInfo);
+            data.put("dialog_id", dialog_id);
+            shown = MurkaPluginsMenu.fillPage(murkaPluginsPage, headerItem.getPopupLayout().getSwipeBack(), Plugins.menuItems(Plugins.MENU_CHAT, data), () -> headerItem.toggleSubMenu(), themeDelegate);
+        }
+        murkaPluginsItem.setVisibility(shown ? View.VISIBLE : View.GONE);
+    }
+
+    // MurkaGram: plugins, adds «Install plugin» and the item with the plugins' page to the message menu; returns the plugins' items
+    private List<Plugins.MenuItem> murkaAddPluginOptions(MessageObject message, MessageObject.GroupedMessages groupedMessages, ArrayList<Integer> icons, ArrayList<CharSequence> items, ArrayList<Integer> options) {
+        if (!Plugins.isSupported() || options.isEmpty() || items.size() != options.size() || icons.size() != options.size() || message.isSponsored()) {
+            return Collections.emptyList();
+        }
+        if (Plugins.getPluginFile(message) != null) {
+            int index = options.indexOf(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
+            if (index < 0) {
+                index = options.indexOf(OPTION_DELETE);
+            }
+            if (index < 0) {
+                index = options.size();
+            }
+            items.add(index, LocaleController.getString(R.string.MurkaPluginsInstall));
+            options.add(index, OPTION_MURKA_INSTALL_PLUGIN);
+            icons.add(index, R.drawable.msg_plugins);
+        }
+        if (!Plugins.isRunning()) {
+            return Collections.emptyList();
+        }
+        final HashMap<String, Object> data = MurkaPluginsMenu.context(this);
+        MurkaPluginsMenu.putChat(data, currentChat);
+        MurkaPluginsMenu.putUser(data, currentUser);
+        data.put("dialog_id", dialog_id);
+        data.put("message", message);
+        MurkaPluginsMenu.put(data, "groupedMessages", groupedMessages);
+        final List<Plugins.MenuItem> pluginItems = Plugins.menuItems(Plugins.MENU_MESSAGE, data);
+        if (!pluginItems.isEmpty()) {
+            items.add(LocaleController.getString(R.string.MurkaPlugins));
+            options.add(OPTION_MURKA_PLUGINS);
+            icons.add(R.drawable.msg_plugins);
+        }
+        return pluginItems;
     }
 
     // MurkaGram: сообщение (или сообщение альбома), у которого есть сохранённая история изменений

@@ -14,6 +14,9 @@ import android.graphics.Canvas;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -26,6 +29,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.Plugins;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.classic.ui.ActionBar.Theme;
@@ -42,6 +46,7 @@ public class MurkaGramSettingsActivity extends UniversalFragment {
     public static final String CHANNEL_URL = "https://t.me/KittenBoxStudio";
     public static final String CHAT_URL = "https://t.me/kittenboxstudio_chat";
     public static final String GITHUB_URL = "https://github.com/ToupeKit/MurkaGram"; // MurkaGram
+    public static final String PLUGINS_SOURCE_URL = "https://github.com/exteraSquad/exteraGram"; // MurkaGram: plugins
 
     private static final int ID_MONITORING = 1;
     private static final int ID_DESIGN = 2;
@@ -49,6 +54,7 @@ public class MurkaGramSettingsActivity extends UniversalFragment {
     private static final int ID_CHAT = 4;
     private static final int ID_BADGES = 5; // MurkaGram: «Бейджики»
     private static final int ID_GITHUB = 6; // MurkaGram: ссылка на GitHub
+    private static final int ID_PLUGINS = 7; // MurkaGram: «Плагины»
 
     private View headerView;
 
@@ -67,6 +73,9 @@ public class MurkaGramSettingsActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_MONITORING, R.drawable.classic_msg_media, LocaleController.getString(R.string.MurkaMonitoring)));
         items.add(UItem.asButton(ID_DESIGN, R.drawable.classic_msg_palette, LocaleController.getString(R.string.MurkaDesign)));
         items.add(UItem.asButton(ID_BADGES, R.drawable.msg_murka_badge_cat, LocaleController.getString(R.string.MurkaBadges)));
+        if (Plugins.isSupported()) { // MurkaGram: «Плагины»
+            items.add(UItem.asButton(ID_PLUGINS, R.drawable.msg_plugins, LocaleController.getString(R.string.MurkaPlugins)));
+        }
         items.add(UItem.asShadow(null));
         items.add(UItem.asHeader(LocaleController.getString(R.string.MurkaLinks)));
         items.add(UItem.asButton(ID_CHANNEL, R.drawable.classic_msg_channel, LocaleController.getString(R.string.MurkaLinkChannel), "@KittenBoxStudio"));
@@ -83,6 +92,8 @@ public class MurkaGramSettingsActivity extends UniversalFragment {
             presentFragment(new MurkaDesignActivity());
         } else if (item.id == ID_BADGES) {
             presentFragment(new MurkaBadgesActivity());
+        } else if (item.id == ID_PLUGINS) { // MurkaGram: «Плагины»
+            Plugins.openPluginsScreen(getParentActivity());
         } else if (item.id == ID_CHANNEL) {
             Browser.openUrl(getParentActivity(), CHANNEL_URL);
         } else if (item.id == ID_CHAT) {
@@ -124,6 +135,22 @@ public class MurkaGramSettingsActivity extends UniversalFragment {
         versionView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         versionView.setText(version);
         layout.addView(versionView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
+
+        // MurkaGram: указание авторства системы плагинов — требование лицензии exteraGram (ADDITIONAL_TERMS), не убирать
+        final String sourceName = "exteraGram";
+        final SpannableString source = new SpannableString(LocaleController.formatString(R.string.MurkaPluginsBasedOn, sourceName));
+        final int sourceStart = source.toString().indexOf(sourceName);
+        if (sourceStart >= 0) {
+            source.setSpan(new ForegroundColorSpan(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText)), sourceStart, sourceStart + sourceName.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        TextView sourceView = new TextView(context);
+        sourceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        sourceView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        sourceView.setGravity(Gravity.CENTER);
+        sourceView.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(6), AndroidUtilities.dp(16), AndroidUtilities.dp(6));
+        sourceView.setText(source);
+        sourceView.setOnClickListener(v -> Browser.openUrl(getParentActivity(), PLUGINS_SOURCE_URL));
+        layout.addView(sourceView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 2, 0, 0));
         return layout;
     }
 

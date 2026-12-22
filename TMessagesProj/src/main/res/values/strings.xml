@@ -138,6 +138,11 @@
     <string name="MurkaUnlimitedPinsInfo">Chats pinned beyond the Telegram limit are pinned only on this device.</string>
     <string name="MurkaDrawerStatus">Emoji status</string>
     <string name="MurkaDrawerNews">News</string>
+    <string name="MurkaPlugins">Plugins</string>
+    <string name="MurkaPluginsInstall">Install plugin</string>
+    <string name="MurkaPluginsSafeMode">Safe mode</string>
+    <string name="MurkaPluginsSafeModeShortcut">Start without plugins</string>
+    <string name="MurkaPluginsBasedOn">Plugin system is based on %1$s</string>
     <string name="MurkaSpeechSettings">Transcription</string>
     <string name="MurkaSpeechSettingsInfo">Dictation, captions and voice messages</string>
     <string name="MurkaDialogsMenuSettings">Chat list «⋮» menu</string>

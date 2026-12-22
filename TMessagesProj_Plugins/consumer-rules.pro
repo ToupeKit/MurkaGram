@@ -1,0 +1,16 @@
+# MurkaGram: plugins (from proguard-rules-full.pro of exteraGram). The Python SDK and the plugins find everything by name.
+-keep class com.exteragram.messenger.** { *; }
+-keep class !org.telegram.messenger.R,!org.telegram.messenger.R$*,org.telegram.messenger.* { *; }
+-keep class org.telegram.messenger.R
+-keep class org.telegram.messenger.R$* { public static <fields>; }
+-keep class de.robv.android.xposed.** { *; }
+-keep class com.aliucord.hook.** { *; }
+-keep class org.lsposed.lsplant.** { *; }
+-keep class com.chaquo.python.** { *; }
+-keep class org.mvel2.** { *; }
+-dontwarn org.mvel2.**
+-keep class okhttp3.** { *; }
+-keep class com.android.dx.** { *; }
+-keep class kotlin.** { *; }
+-dontwarn java.awt.Component
+-dontwarn javax.script.**

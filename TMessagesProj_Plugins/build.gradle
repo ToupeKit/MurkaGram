@@ -1,0 +1,179 @@
+// MurkaGram: plugin engine, ported from exteraGram (https://github.com/exteraSquad/exteraGram, GPL-3.0 with additional
+// terms, see LICENSE and ADDITIONAL_TERMS.md here). Layers: TMessagesProj_App -> TMessagesProj_Plugins -> TMessagesProj,
+// the core sees only org.telegram.messenger.PluginsBridge / Plugins.
+import javax.inject.Inject
+
+apply plugin: 'com.android.library'
+apply plugin: 'com.chaquo.python'
+
+repositories {
+    mavenCentral()
+    google()
+    // MurkaGram: plugins, Aliuhook
+    maven {
+        url 'https://maven.aliucord.com/releases'
+        content {
+            includeGroup 'com.aliucord'
+            includeGroup 'com.aliucord.lsplant'
+        }
+    }
+}
+
+configurations.all {
+    exclude group: 'com.google.firebase', module: 'firebase-core'
+    exclude group: 'androidx.recyclerview', module: 'recyclerview'
+}
+
+dependencies {
+    api project(':TMessagesProj')
+    implementation 'com.aliucord:Aliuhook:1.1.4'
+    implementation 'com.linkedin.dexmaker:dexmaker:2.28.6'
+    implementation 'org.mvel:mvel2:2.5.4.Final'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    compileOnly 'org.checkerframework:checker-qual:2.5.2'
+    compileOnly 'org.checkerframework:checker-compat-qual:2.5.0'
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+}
+
+// Python 3.11 of the build machine: python.build in local.properties, then BUILD_PYTHON, then python3.11 from PATH
+def pluginsPythonVersion = '3.11'
+def pluginsAbis = ['arm64-v8a', 'armeabi-v7a']
+def pluginsBuildPython = {
+    def props = new Properties()
+    def file = rootProject.file('local.properties')
+    if (file.exists()) {
+        file.withInputStream { props.load(it) }
+    }
+    return props.getProperty('python.build') ?: System.getenv('BUILD_PYTHON') ?: "python${pluginsPythonVersion}".toString()
+}()
+
+android {
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+
+    lint {
+        disable += ['MissingTranslation', 'ExtraTranslation', 'BlockedPrivateApi']
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+
+        coreLibraryDesugaringEnabled true
+    }
+
+    defaultConfig {
+        minSdk 24
+        multiDexEnabled true
+        consumerProguardFiles 'consumer-rules.pro'
+
+        ndk {
+            abiFilters(*pluginsAbis)
+        }
+    }
+
+    buildTypes {
+        debug {
+        }
+        HA_private {
+            matchingFallbacks = ['release']
+        }
+        HA_public {
+            matchingFallbacks = ['release']
+        }
+        HA_hardcore {
+            matchingFallbacks = ['release']
+        }
+        standalone {
+            matchingFallbacks = ['release']
+        }
+        release {
+        }
+    }
+
+    buildFeatures {
+        buildConfig = false
+        resValues = false
+    }
+
+    namespace 'com.exteragram.messenger'
+}
+
+chaquopy {
+    defaultConfig {
+        version = pluginsPythonVersion
+        buildPython = [pluginsBuildPython]
+        pip {
+            install 'beautifulsoup4==4.15.0'
+            install 'packaging==26.4'
+            // no lxml and pillow: the only builds for Android and Python 3.11 have known vulnerabilities
+            install 'requests==2.34.2'
+            install 'PyYAML==6.0.3'
+            // dependencies of the above
+            install 'certifi==2026.11.20'
+            install 'charset-normalizer==3.5.3'
+            install 'idna==3.22'
+            install 'soupsieve==4.1.6'
+            install 'typing-extensions==4.16.0'
+            install 'urllib3==2.8.1'
+        }
+    }
+}
+
+// plugins-pysdk -> assets/plugins_pysdk/sdk-<abi>.zip, the only source of the SDK (no updates over the air)
+abstract class PythonSdkBuildTask extends DefaultTask {
+    @Inject
+    abstract ExecOperations getExecOperations()
+
+    @Input
+    abstract Property<String> getPythonCommand()
+
+    @Input
+    abstract Property<String> getPythonVersion()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getBuildScript()
+
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getSources()
+
+    @Input
+    abstract ListProperty<String> getAbis()
+
+    @OutputDirectory
+    abstract DirectoryProperty getAssetsDir()
+
+    @TaskAction
+    void build() {
+        def command = [
+                pythonCommand.get(),
+                buildScript.get().asFile.absolutePath,
+                '--out', assetsDir.get().asFile.absolutePath,
+                '--channel', 'stable',
+                '--python', pythonVersion.get()
+        ] + abis.get().collectMany { ['--abi', it] }
+        execOperations.exec { it.commandLine(command) }
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def sdkTask = tasks.register("buildPythonSdk${variant.name.capitalize()}", PythonSdkBuildTask) {
+            pythonCommand.set(pluginsBuildPython)
+            pythonVersion.set(pluginsPythonVersion)
+            buildScript.set(layout.projectDirectory.file('plugins-pysdk/tools/build_sdk.py'))
+            sources.from(fileTree('plugins-pysdk/src') {
+                exclude '**/__pycache__/**', '**/*.pyc', '**/.DS_Store'
+            })
+            abis.set(pluginsAbis)
+            assetsDir.set(layout.buildDirectory.dir("generated/plugins/pysdk/${variant.name}"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(sdkTask, { it.assetsDir })
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

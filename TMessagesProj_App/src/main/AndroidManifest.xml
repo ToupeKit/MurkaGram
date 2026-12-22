@@ -3,6 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:installLocation="auto">
 
+    <!-- MurkaGram: plugins need Android 8, on older versions the app works without them (see ApplicationLoaderImpl).
+         The second name is repeated from TMessagesProj, so that this element does not hide it -->
+    <uses-sdk tools:overrideLibrary="com.exteragram.messenger, com.google.mlkit.vision.segmentation.subject" />
+
     <application android:name="org.telegram.messenger.ApplicationLoaderImpl" tools:replace="name">
         <service
             android:name="org.telegram.messenger.GoogleVoiceClientService"

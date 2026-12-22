@@ -5016,6 +5016,7 @@ public class MediaDataController extends BaseController {
             }
         }
         boolean recreateShortcuts = Build.VERSION.SDK_INT >= 30;
+        final boolean pluginsSafeMode = Plugins.isEngineEnabled(); // MurkaGram: plugins
         Utilities.globalQueue.postRunnable(() -> {
             try {
                 if (SharedConfig.directShareHash == null) {
@@ -5033,6 +5034,9 @@ public class MediaDataController extends BaseController {
                     List<ShortcutInfoCompat> currentShortcuts = ShortcutManagerCompat.getDynamicShortcuts(ApplicationLoader.applicationContext);
                     if (currentShortcuts != null && !currentShortcuts.isEmpty()) {
                         newShortcutsIds.add("compose");
+                        if (pluginsSafeMode) {
+                            newShortcutsIds.add("plugins_safemode");
+                        }
                         for (int a = 0; a < hintsFinal.size(); a++) {
                             TLRPC.TL_topPeer hint = hintsFinal.get(a);
                             newShortcutsIds.add("did3_" + MessageObject.getPeerId(hint.peer));
@@ -5061,9 +5065,28 @@ public class MediaDataController extends BaseController {
                         .setShortLabel(LocaleController.getString(R.string.NewConversationShortcut))
                         .setLongLabel(LocaleController.getString(R.string.NewConversationShortcut))
                         .setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.shortcut_compose))
-                        .setRank(0)
+                        .setRank(pluginsSafeMode ? 1 : 0)
                         .setIntent(intent)
                         .build();
+                // MurkaGram: plugins, start without plugins (as in exteraGram); the action is handled by Plugins.handleIntent
+                if (pluginsSafeMode) {
+                    Intent safeModeIntent = new Intent(ApplicationLoader.applicationContext, LaunchActivity.class);
+                    safeModeIntent.setAction(Plugins.ACTION_SAFE_MODE);
+                    ShortcutInfoCompat safeModeShortcut = new ShortcutInfoCompat.Builder(ApplicationLoader.applicationContext, "plugins_safemode")
+                            .setShortLabel(LocaleController.getString(R.string.MurkaPluginsSafeMode))
+                            .setLongLabel(LocaleController.getString(R.string.MurkaPluginsSafeModeShortcut))
+                            .setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.shortcut_plugins_safemode))
+                            .setRank(0)
+                            .setIntent(safeModeIntent)
+                            .build();
+                    if (recreateShortcuts) {
+                        ShortcutManagerCompat.pushDynamicShortcut(ApplicationLoader.applicationContext, safeModeShortcut);
+                    } else if (shortcutsToUpdate.contains("plugins_safemode")) {
+                        ShortcutManagerCompat.updateShortcuts(ApplicationLoader.applicationContext, Collections.singletonList(safeModeShortcut));
+                    } else {
+                        ShortcutManagerCompat.addDynamicShortcuts(ApplicationLoader.applicationContext, Collections.singletonList(safeModeShortcut));
+                    }
+                }
                 if (recreateShortcuts) {
                     ShortcutManagerCompat.pushDynamicShortcut(ApplicationLoader.applicationContext, shortcut);
                 } else {

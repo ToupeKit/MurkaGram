@@ -4602,6 +4602,10 @@ public class AndroidUtilities {
                 org.telegram.ui.MurkaDesignPacksActivity.openFile(parentFragment, f);
                 return;
             }
+            if (activity != null && Plugins.isPluginFile(f, message)) { // MurkaGram: plugins
+                Plugins.showInstallDialog(activity, f, message);
+                return;
+            }
             if (parentFragment != null && f.getName().toLowerCase().endsWith("attheme")) {
                 Theme.ThemeInfo themeInfo = Theme.applyThemeFile(f, message.getDocumentName(), null, true);
                 if (themeInfo != null) {

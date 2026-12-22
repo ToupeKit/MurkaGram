@@ -4443,6 +4443,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     public void sendMessage(SendMessageParams sendMessageParams) {
+        // MurkaGram: plugins, the message can be changed or cancelled
+        final SendMessageParams hookedParams = Plugins.onSendMessage(currentAccount, sendMessageParams);
+        if (hookedParams != null) {
+            sendMessageInternal(hookedParams);
+        }
+    }
+
+    private void sendMessageInternal(SendMessageParams sendMessageParams) {
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
         String message = sendMessageParams.message;
@@ -4534,7 +4542,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (payStars != sendMessageParams.payStars && !isGroup && ephemeralReceiverBotId == 0) {
             AlertsCreator.ensurePaidMessageConfirmation(currentAccount, peer, 1, newPayStars -> {
                 sendMessageParams.payStars = newPayStars;
-                sendMessage(sendMessageParams);
+                sendMessageInternal(sendMessageParams); // MurkaGram: plugins have already seen this message
             });
             return;
         }

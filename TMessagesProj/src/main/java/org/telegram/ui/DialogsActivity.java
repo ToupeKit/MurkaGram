@@ -126,6 +126,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.MurkaConfig;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.Plugins;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
@@ -240,6 +241,7 @@ import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.JoinGroupAlert;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.MediaActivity;
+import org.telegram.ui.Components.MurkaPluginsMenu;
 import org.telegram.ui.Components.NumberTextView;
 import org.telegram.ui.Components.PacmanAnimation;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
@@ -13927,6 +13929,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 getString(MurkaConfig.ghostMode ? R.string.MurkaGhostEnabledToast : R.string.MurkaGhostDisabledToast)).show();
                     });
                     break;
+                case "plugins": // MurkaGram
+                    if (Plugins.isSupported()) {
+                        io.add(R.drawable.msg_plugins, getString(R.string.MurkaPlugins), () -> Plugins.openPluginsScreen(getParentActivity()));
+                    }
+                    break;
+            }
+        }
+        if (Plugins.isRunning()) { // MurkaGram: items added by plugins, always last
+            final List<Plugins.MenuItem> pluginItems = Plugins.menuItems(Plugins.MENU_DRAWER, MurkaPluginsMenu.drawerContext(currentAccount, getParentActivity()));
+            if (!pluginItems.isEmpty() && io.getItemsCount() > 0) {
+                io.addGap();
+            }
+            for (Plugins.MenuItem pluginItem : pluginItems) {
+                io.add(pluginItem.iconRes != 0 ? pluginItem.iconRes : R.drawable.msg_plugins, pluginItem.text, pluginItem.subtext, pluginItem.onClick);
             }
         }
 

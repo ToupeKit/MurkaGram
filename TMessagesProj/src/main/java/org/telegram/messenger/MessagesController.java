@@ -16364,6 +16364,18 @@ public class MessagesController extends BaseController implements NotificationCe
 
     // must be run from Utilities.stageQueue
     public void processUpdates(final TLRPC.Updates updates, boolean fromQueue) {
+        // MurkaGram: plugins. Containers from the waiting queues (fromQueue) have already been here once
+        if (!fromQueue && updates != null && Plugins.isRunning()) {
+            final TLRPC.Updates hookedUpdates = Plugins.onUpdates(updates.getClass().getSimpleName(), currentAccount, updates);
+            if (hookedUpdates != null) {
+                processUpdatesInternal(hookedUpdates, false);
+            }
+            return;
+        }
+        processUpdatesInternal(updates, fromQueue);
+    }
+
+    private void processUpdatesInternal(final TLRPC.Updates updates, boolean fromQueue) {
         if (updates instanceof TLRPC.TL_updates || updates instanceof TLRPC.TL_updatesCombined) {
             boolean hasMessageIdUpdates = false;
             for (int i = 0; i < updates.updates.size(); i++) {
@@ -16379,7 +16391,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 // Otherwise pts sorting delivers updateNewMessage first, and the later ID
                 // notification removes the local row instead of updating it in place.
                 getMessagesStorage().getStorageQueue().postRunnable(() ->
-                        Utilities.stageQueue.postRunnable(() -> processUpdates(updates, fromQueue)));
+                        Utilities.stageQueue.postRunnable(() -> processUpdatesInternal(updates, fromQueue)));
                 return;
             }
         }
@@ -17006,6 +17018,13 @@ public class MessagesController extends BaseController implements NotificationCe
 
         for (int c = 0, size3 = updates.size(); c < size3; c++) {
             TLRPC.Update baseUpdate = updates.get(c);
+            // MurkaGram: plugins, the update can be changed or dropped
+            if (baseUpdate != null && Plugins.isRunning()) {
+                baseUpdate = Plugins.onUpdate(baseUpdate.getClass().getSimpleName(), currentAccount, baseUpdate);
+                if (baseUpdate == null) {
+                    continue;
+                }
+            }
             if (BuildVars.LOGS_ENABLED && baseUpdate != null) {
                 FileLog.d("process update " + baseUpdate.getClass().getSimpleName());
             }
